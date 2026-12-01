@@ -24,7 +24,7 @@
     .scroll{ flex:1; overflow:auto; -webkit-overflow-scrolling:touch; padding:0 12px calc(var(--barH) + 16px); }
     .grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:4px; }
     .card{ background:#fff; border:1px solid #ddd; border-radius:12px; padding:10px; }
-    .name{ font-size:22px; font-weight:900; text-align:center; margin-bottom:8px; }
+    .name{ font-size:14px; font-weight:900; text-align:center; margin-bottom:8px; }
     button{
       width:100%; border:0; border-radius:12px; font-weight:900; cursor:pointer;
       -webkit-tap-highlight-color:transparent; touch-action:manipulation;
@@ -92,47 +92,23 @@
     .hasFlash{ position:relative; overflow:hidden; }
     .hasFlash.flash .pulseFlash{ animation:flashAnim .22s ease; }
     @keyframes flashAnim{ 0%{ opacity:.55; } 100%{ opacity:0; } }
-
-    /* 一万円札・両替・オーナー呼び出しを商品カードと同じ高さにする */
-.specialCard{
-  display:flex;
-  flex-direction:column;
-  gap:8px;
-  height:100%;
-}
-
-.specialCard .yen10000,
-.specialCard .changeCall,
-.specialCard .ownerCall{
-  flex:1;
-  min-height:0;
-  padding:10px 6px;
-  margin:0 !important;
-  font-size:18px;
-  border-radius:12px;
-}
-
-    
+  
+    .specialCard { display:flex; flex-direction:column; gap:8px; }
+    .specialCard button {
+      flex:1; min-height:0; padding:10px 6px; font-size:18px; border-radius:12px;
+    }
+    dialog::backdrop { background:rgba(0,0,0,.45); }
   </style>
 </head>
 
 <body>
-  <div style="
-  margin:10px 4px 14px;
-  padding:10px 14px;
-  background:#fff3cd;
-  border:2px solid #ff9800;
-  border-radius:10px;
-  font-size:16px;
-  font-weight:bold;
-  line-height:1.5;
-  color:#111;
-  text-align:center;
-">
+<div style="margin:10px 4px 14px; padding:10px 14px; background:#fff3cd;
+  border:2px solid #ff9800; border-radius:10px; font-size:16px; font-weight:bold;
+  line-height:1.5; color:#111; text-align:center;">
   ⚠️ 一万円札を受け取ったときは、必ず「一万円札」ボタンを押してください。<br>
   営業終了後に一万円札の枚数を確認します。<br>
   ⚠️ 両替が必要な時は両替ボタンを押してください。<br>
-  ⚠️何かトラブルがあった場合は責任者呼出しボタンを押してください。 
+  ⚠️何かトラブルがあった場合は責任者呼出しボタンを押してください。
 </div>
 <a class="back" href="./index.html">← メニューに戻る</a>
 <div id="tapToastWrap"><div id="tapToast" class="tapToast"></div></div>
@@ -250,8 +226,6 @@
   const QUEUE_KEY = "pos_queue_entry_v1";
   const NOTIFY_EMAIL_KEY = "pos_notify_email_dinosaur_v1";
   const YEN10000_LOG_KEY = "pos_yen10000_log_entry_v1";
-
-  const WALK_KEY = "walk";
 
   const DEFAULT_PRODUCTS = [
     { key:"entry", name:"入場料", price:600, refundable:true },
@@ -455,7 +429,7 @@
     if(!unlocked) return;
 
     const fromTs = yenFromEl.value ? new Date(yenFromEl.value).getTime() : startOfTodayTs();
-    const toTs = yenToEl.value ? new Date(yenToEl.value).getTime() : endOfTodayTs();
+    const toTs = yenToEl.value ? new Date(yenToEl.value).getTime() + 59_999 : endOfTodayTs();
 
     if(!Number.isFinite(fromTs) || !Number.isFinite(toTs)){
       yenRangeResultEl.textContent = "日時を正しく選択してください";
@@ -472,12 +446,14 @@
   }
 
   function handleYen10000Click(){
-    if(yen10000Busy) return;
+    if(yen10000Busy || !confirm("一万円札を1枚記録しますか？")) return;
 
     yen10000Busy = true;
 
     const pressedTs = Date.now();
     recordYen10000Press(pressedTs);
+    render();
+    updateYenRangeResult();
 
     const btn = document.getElementById("yen10000Btn");
     if(btn){
@@ -527,7 +503,7 @@
     }
   }
 
-  function handleOwnerCallClick(){
+  function handleOwnerCallClick(message){
     if(ownerCallBusy) return;
 
     ownerCallBusy = true;
@@ -582,7 +558,7 @@
   }
 
 
-  function handleChangeCallClick(){
+  function handleChangeCallClick(message){
     if(changeCallBusy) return;
 
     changeCallBusy = true;
@@ -598,7 +574,7 @@
       ts: Date.now(),
       device: DEVICE_NAME,
       page: "恐竜レジ",
-      message: "両替の呼び出しです"
+      message
     };
 
     function done(text){
@@ -635,79 +611,103 @@
     }
   }
 
+  function notifyOwner() {
+    const btn = document.getElementById('ownerCallBtn');
+    if (!btn || btn.disabled || ownerCallBusy || document.getElementById('ownerDialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'ownerDialog';
+    dialog.style.cssText = 'width:min(90vw,440px);max-height:85vh;overflow:auto;box-sizing:border-box;border:2px solid #673ab7;border-radius:16px;padding:16px;color:#111;background:white';
+    dialog.innerHTML = `<form method="dialog">
+      <h2 style="margin-top:0">責任者呼び出し</h2>
+      <p>呼び出し理由を選択してください（複数可）</p>
+      ${['クレーム対応','機材トラブル','スタッフ交代ー休憩','緊急対応','問合せ','その他','美女がいる'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:10px;margin:6px 0;border:1px solid #aaa;border-radius:10px;font-size:20px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
+      <textarea id="ownerOther" hidden maxlength="200" placeholder="その他の理由を入力" style="box-sizing:border-box;width:100%;font-size:18px" rows="2"></textarea>
+      <div style="display:flex;gap:10px;margin-top:14px">
+        <button type="button" id="ownerCancel" style="flex:1;padding:12px;font-size:18px">キャンセル</button>
+        <button type="button" id="ownerSend" disabled style="flex:1;padding:12px;font-size:18px;background:#673ab7;color:white;border-radius:8px">送信する</button>
+      </div></form>`;
+    document.body.appendChild(dialog);
+    const selected = () => Array.from(dialog.querySelectorAll('input:checked'), input => input.value);
+    const other = dialog.querySelector('#ownerOther');
+    const send = dialog.querySelector('#ownerSend');
+    const update = () => {
+      const items = selected();
+      other.hidden = !items.includes('その他');
+      send.disabled = !items.length || (!other.hidden && !other.value.trim());
+    };
+    dialog.addEventListener('change', update);
+    other.addEventListener('input', update);
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.querySelector('#ownerCancel').onclick = () => dialog.close();
+    dialog.querySelector('form').onsubmit = event => event.preventDefault();
+    send.onclick = () => {
+      update();
+      if (send.disabled || btn.disabled) return;
+      const reasons = selected().map(item => item === 'その他' ? 'その他：'+other.value.trim() : item);
+      send.disabled = true;
+      dialog.close();
+      handleOwnerCallClick('呼び出し理由：' + reasons.join('、'));
+    };
+    dialog.showModal();
+  }
+
+  function notifyChange() {
+    const btn = document.getElementById('changeCallBtn');
+    if (!btn || btn.disabled || changeCallBusy || document.getElementById('changeDialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'changeDialog';
+    dialog.style.cssText = 'width:min(88vw,420px);box-sizing:border-box;border:2px solid #00897b;border-radius:16px;padding:20px;color:#111;background:white';
+    dialog.innerHTML = `<form method="dialog">
+      <h2 style="margin-top:0">両替依頼</h2>
+      <p>必要な硬貨・紙幣を選択してください（複数可）</p>
+      ${['100円玉','500円玉','1,000円札'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:15px;margin:8px 0;border:1px solid #aaa;border-radius:10px;font-size:24px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
+      <div style="display:flex;gap:10px;margin-top:18px">
+        <button type="button" id="changeCancel" style="flex:1;padding:12px;font-size:18px">キャンセル</button>
+        <button type="button" id="changeSend" disabled style="flex:1;padding:12px;font-size:18px;background:#00897b;color:white;border-radius:8px">送信する</button>
+      </div></form>`;
+    document.body.appendChild(dialog);
+    const selected = () => Array.from(dialog.querySelectorAll('input:checked'), input => input.value);
+    const send = dialog.querySelector('#changeSend');
+    dialog.addEventListener('change', () => { send.disabled = !selected().length; });
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.querySelector('#changeCancel').onclick = () => dialog.close();
+    dialog.querySelector('form').onsubmit = event => event.preventDefault();
+    send.onclick = () => {
+      const items = selected();
+      if (!items.length || btn.disabled) return;
+      send.disabled = true;
+      dialog.close();
+      handleChangeCallClick('必要な両替：' + items.join('、'));
+    };
+    dialog.showModal();
+  }
+
   function renderProducts(){
-  itemsEl.innerHTML = "";
+    itemsEl.innerHTML = "";
 
-  // ① まず通常商品を全部表示
-  PRODUCTS.forEach(p=>{
-    const d = document.createElement("div");
-    d.className = "card";
+    PRODUCTS.forEach(p=>{
+      const d = document.createElement("div");
+      d.className = "card";
+      d.innerHTML = `
+        <div class="name">${escapeHtml(p.name)}</div>
+        <button class="sale hasFlash" data-key="${escapeHtml(p.key)}" data-sign="1">¥${Number(p.price).toLocaleString()}<span class="pulseFlash"></span></button>
+        ${p.refundable ? `<button class="refund hasFlash" data-key="${escapeHtml(p.key)}" data-sign="-1">返金<span class="pulseFlash"></span></button>` : ``}
+      `;
+      itemsEl.appendChild(d);
 
-    d.innerHTML = `
-      <div class="name">${escapeHtml(p.name)}</div>
-      <button
-        class="sale hasFlash"
-        data-key="${escapeHtml(p.key)}"
-        data-sign="1"
-      >
-        ¥${Number(p.price).toLocaleString()}
-        <span class="pulseFlash"></span>
-      </button>
+    });
 
-      ${
-        p.refundable
-          ? `
-            <button
-              class="refund hasFlash"
-              data-key="${escapeHtml(p.key)}"
-              data-sign="-1"
-            >
-              返金
-              <span class="pulseFlash"></span>
-            </button>
-          `
-          : ``
-      }
+    const special = document.createElement("div");
+    special.className = "card specialCard";
+    special.innerHTML = `
+      <button class="yen10000" id="yen10000Btn">一万円札</button>
+      <button class="changeCall" id="changeCallBtn">両替</button>
+      <button class="ownerCall" id="ownerCallBtn">責任者呼び出し</button>
     `;
+    itemsEl.appendChild(special);
 
-    itemsEl.appendChild(d);
-  });
-
-
-// ② 特殊ボタンを1つの枠にまとめる
-const special = document.createElement("div");
-special.className = "card specialCard";
-
-special.innerHTML = `
-  <button
-    class="yen10000 hasFlash"
-    id="yen10000Btn"
-  >
-    一万円札
-    <span class="pulseFlash"></span>
-  </button>
-
-  <button
-    class="changeCall hasFlash"
-    id="changeCallBtn"
-  >
-    両替
-    <span class="pulseFlash"></span>
-  </button>
-
-  <button
-    class="ownerCall hasFlash"
-    id="ownerCallBtn"
-  >
-    責任者呼び出し
-    <span class="pulseFlash"></span>
-  </button>
-`;
-
-itemsEl.appendChild(special);
-
-attachButtonPressFeedback(itemsEl);
-}
+    attachButtonPressFeedback(itemsEl);
+  }
 
   itemsEl.addEventListener("pointerdown", (e)=>{
     const b = e.target.closest("button");
@@ -725,12 +725,12 @@ attachButtonPressFeedback(itemsEl);
     }
 
     if(b.id === "ownerCallBtn"){
-      handleOwnerCallClick();
+      notifyOwner();
       return;
     }
 
     if(b.id === "changeCallBtn"){
-      handleChangeCallClick();
+      notifyChange();
       return;
     }
 
@@ -738,6 +738,7 @@ attachButtonPressFeedback(itemsEl);
     const sign = Number(b.dataset.sign || 0);
     const p = PRODUCTS.find(x => x.key === key);
     if(!p || !sign) return;
+    if(sign < 0 && !confirm(`「${p.name}」¥${Number(p.price).toLocaleString()}の返金を追加しますか？\n「確定」を押すと記録されます。`)) return;
 
     if(!pending[key]){
       pending[key] = { name:p.name, price:Number(p.price)||0, qty:0 };
