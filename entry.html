@@ -738,7 +738,7 @@
     const sign = Number(b.dataset.sign || 0);
     const p = PRODUCTS.find(x => x.key === key);
     if(!p || !sign) return;
-    if(sign < 0 && !confirm(`「${p.name}」¥${Number(p.price).toLocaleString()}の返金を追加しますか？\n「確定」を押すと記録されます。`)) return;
+    
 
     if(!pending[key]){
       pending[key] = { name:p.name, price:Number(p.price)||0, qty:0 };
