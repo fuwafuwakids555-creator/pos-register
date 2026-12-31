@@ -171,7 +171,7 @@
       </div>
 
       <div class="small" id="dayInfo"></div>
-      <div class="small">アプリ版：2026-12-31 営業開始釣銭登録版</div>
+      <div class="small">アプリ版：2026-12-31 営業開始Discord通知版</div>
     </div>
   </div>
 
@@ -530,8 +530,50 @@ function confirmOpeningFloat(fields,previous){
   return record;
 }
 
+
+// 営業開始通知は売上の登録ではなく、既存の責任者呼び出し通知経路を使う。
+let openingReportBusy=false;
+function openingNoticeMessage(day,record,details){
+  const lines=["✅【営業開始報告】","営業日："+day,
+    "開始時刻："+new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",hour12:false}),
+    openingFloatReportLine(record),"※釣銭は売上に含みません。"];
+  let message=lines.join("\n");
+  for(const detail of details){
+    if(message.length+detail.length+1>470){message+="\n（設定明細の一部は省略）";break;}
+    message+="\n"+detail;
+  }
+  return message;
+}
+function getLastOpeningNotice(key){
+  try{return localStorage.getItem(key+":notice")||"";}catch(e){return "";}
+}
+
+async function notifyOpeningReport(day,device,record,products){
+  const signature=JSON.stringify([day,device,record,products]);
+  const key=openingFloatKey(day,device);
+  const queued=loadQueue().filter(r=>r.reportKind==="opening_float" && r.reportDate===day && r.device===device).pop();
+  if(queued && queued.reportSignature===signature){
+    await flushQueue();
+    return loadQueue().some(r=>r.eventId===queued.eventId)
+      ?"営業開始報告は未送信に保存済みです。"
+      :"営業開始報告の送信処理が完了しました。Discordへの到着をご確認ください。";
+  }
+  if(getLastOpeningNotice(key)===signature && !confirm("同じ営業開始報告を送信処理済みです。再送しますか？")){
+    return "営業開始報告は送信処理済みです。";
+  }
+  const data={type:"owner_call",ts:Date.now(),device,page:"恐竜レジ（営業開始）",
+    message:openingNoticeMessage(day,record,["登録商品："+products.length+"種類",...products.map(p=>p.name+"："+yen(p.price))]),
+    notifyEmail:getNotifyEmail(),reportKind:"opening_float",reportDate:day,reportSignature:signature,eventId:newEventId()};
+  enqueueRows([data]);
+  localStorage.setItem(key+":notice",signature);
+  await flushQueue();
+  return loadQueue().some(r=>r.eventId===data.eventId)
+    ?"営業開始報告を未送信に保存しました。オンライン時に再送します。"
+    :"営業開始報告の送信処理が完了しました。Discordへの到着をご確認ください。";
+}
+
   if(openingBtn && businessStatus) openingBtn.addEventListener("click",()=>{
-    if(document.getElementById("posOpeningDialog")) return;
+    if(openingReportBusy || document.getElementById("posOpeningDialog")) return;
     ensureBusinessDay();
     const openingDay=dateKey(), openingDevice=DEVICE_NAME;
     const productSignature=JSON.stringify(PRODUCTS);
@@ -556,7 +598,8 @@ function confirmOpeningFloat(fields,previous){
     const cancel=document.createElement("button");cancel.type="button";cancel.textContent="閉じる";
     const begin=document.createElement("button");begin.type="button";begin.textContent="確認して営業開始";
     cancel.onclick=()=>dialog.close();
-    begin.onclick=()=>{
+    begin.onclick=async ()=>{
+      if(openingReportBusy) return;
       if(dateKey()!==openingDay || DEVICE_NAME!==openingDevice || JSON.stringify(PRODUCTS)!==productSignature){
         alert("日付・端末・商品設定が変わりました。営業開始をもう一度押してください。");
         dialog.close();return;
@@ -567,9 +610,19 @@ function confirmOpeningFloat(fields,previous){
         ensureBusinessDay();
         saveOpeningFloat(openingDay,openingDevice,openingFloat);
         persistDaily({...daily,opened:true});
-        businessStatus.textContent="営業開始の設定を確認しました。釣銭 "+yen(openingFloat.total)+" 登録済み";
-        dialog.close();
-      }catch(e){alert("釣銭の保存を確認できません。責任者に連絡してください。");}
+      }catch(e){alert("釣銭の保存を確認できません。責任者に連絡してください。");return;}
+      openingReportBusy=true;begin.disabled=true;openingBtn.disabled=true;
+      const products=JSON.parse(productSignature);
+      const statusPrefix="釣銭 "+yen(openingFloat.total)+" 登録済み。";
+      businessStatus.textContent=statusPrefix+"営業開始報告の送信処理中です。";
+      dialog.close();
+      try{
+        businessStatus.textContent=statusPrefix+await notifyOpeningReport(openingDay,openingDevice,openingFloat,products);
+      }catch(e){
+        businessStatus.textContent=statusPrefix+"営業開始通知の保存または送信を確認できません。責任者に連絡してください。";
+      }finally{
+        openingReportBusy=false;openingBtn.disabled=false;
+      }
     };
     actions.append(cancel,begin);
     dialog.appendChild(actions);
