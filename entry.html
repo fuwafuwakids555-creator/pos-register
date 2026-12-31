@@ -171,7 +171,7 @@
       </div>
 
       <div class="small" id="dayInfo"></div>
-      <div class="small">アプリ版：2026-12-31 営業開始Discord通知版</div>
+      <div class="small">アプリ版：2026-12-31</div>
     </div>
   </div>
 
@@ -675,7 +675,7 @@ async function notifyOpeningReport(day,device,record,products){
       await flushQueue();
       businessStatus.textContent=loadQueue().some(r=>r.eventId===data.eventId)
         ?"終了報告を未送信に保存しました。オンライン時に再送します。"
-        :"終了報告の送信処理が完了しました。Discordへの到着をご確認ください。";
+        :"終了報告の送信処理が完了しました。";
     }catch(e){
       businessStatus.textContent="終了報告の保存または送信を確認できません。責任者に連絡してください。";
     }finally{
