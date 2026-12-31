@@ -100,6 +100,20 @@
     .businessButtons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 8px}
     .businessButtons button{background:#2e7d32;color:#fff;font-size:18px;padding:15px 8px;min-height:52px}
     .businessStatus{font-size:13px;color:#555;margin:0 2px 8px;overflow-wrap:anywhere}
+
+.openingFloatFields{margin:14px 0 10px;padding:12px;border:1px solid #a8cbb4;border-radius:12px;background:#f3faf5;color:#111;text-align:left}
+.openingFloatFields h3{font-size:18px;margin:0 0 8px}
+.openingFloatRow{display:grid;grid-template-columns:minmax(0,1fr) 90px 20px;gap:8px;align-items:center;margin:8px 0;font-size:16px;font-weight:bold}
+.openingFloatRow input{box-sizing:border-box;min-width:0;width:100%;font:inherit;font-size:18px;color:#111;background:#fff;border:1px solid #a2a2a2;border-radius:8px;padding:8px;text-align:right}
+.openingFloatTotal{font-weight:900;font-size:20px;text-align:right;margin-top:10px;overflow-wrap:anywhere}
+.openingFloatNote{font-size:13px;margin:8px 0 0;color:#444}
+
+#posOpeningDialog{width:min(92vw,460px);max-height:85vh;overflow:auto;box-sizing:border-box;border:2px solid #2e7d32;border-radius:16px;padding:16px;color:#111;background:#fff;z-index:100000}
+#posOpeningDialog h2{margin:0 0 10px;font-size:20px}
+.posOpeningRows>div{padding:6px 0;border-bottom:1px solid #ddd;font-size:16px}
+.posOpeningActions{display:flex;gap:8px;margin-top:14px}
+.posOpeningActions button{padding:12px 8px;font-size:16px;background:#eee;color:#111}
+.posOpeningActions button:last-child{background:#2e7d32;color:#fff}
     dialog::backdrop { background:rgba(0,0,0,.45); }
   </style>
 </head>
@@ -157,7 +171,7 @@
       </div>
 
       <div class="small" id="dayInfo"></div>
-      <div class="small">アプリ版：2026-12-31 入場料表示修正版</div>
+      <div class="small">アプリ版：2026-12-31 営業開始釣銭登録版</div>
     </div>
   </div>
 
@@ -424,27 +438,157 @@
   let closingBusy=false;
   const yen=n=>Number(n).toLocaleString("ja-JP")+"円";
 
+
+// 営業開始時の釣銭記録。売上には加算しない。
+const OPENING_FLOAT_DENOMS = [[5000,"5,000円札"],[1000,"1,000円札"],[500,"500円玉"],[100,"100円玉"]];
+function openingFloatKey(day,device){
+  return "posOpeningFloatV1:"+JSON.stringify([day,device]);
+}
+function parseOpeningFloat(values){
+  const counts={};
+  let total=0;
+  for(const [denom] of OPENING_FLOAT_DENOMS){
+    const raw=String(values[denom] ?? "").trim();
+    if(!/^\d+$/.test(raw)) return null;
+    const count=Number(raw);
+    if(!Number.isSafeInteger(count) || count<0) return null;
+    counts[denom]=count;
+    total+=denom*count;
+    if(!Number.isSafeInteger(total)) return null;
+  }
+  return {counts,total};
+}
+function loadOpeningFloat(day,device){
+  try{
+    const raw=localStorage.getItem(openingFloatKey(day,device));
+    if(raw===null) return null;
+    const data=JSON.parse(raw);
+    return data && data.counts ? parseOpeningFloat(data.counts):null;
+  }catch(e){return null;}
+}
+function saveOpeningFloat(day,device,record){
+  const valid=parseOpeningFloat(record.counts);
+  if(!valid) throw new Error("釣銭の枚数が不正です");
+  localStorage.setItem(openingFloatKey(day,device),JSON.stringify({...valid,savedAt:Date.now()}));
+}
+function openingFloatReportLine(record){
+  if(!record) return "開始釣銭：未登録";
+  return "開始釣銭："+record.total.toLocaleString("ja-JP")+"円（5千札"+record.counts[5000]+"枚、千円札"+record.counts[1000]+"枚、500円玉"+record.counts[500]+"枚、100円玉"+record.counts[100]+"枚）";
+}
+function appendOpeningFloatFields(dialog, previous){
+  const section=document.createElement("section");
+  section.className="openingFloatFields";
+  const title=document.createElement("h3");
+  title.textContent="営業開始時の釣銭";
+  section.appendChild(title);
+  const inputs={};
+  for(const [denom,labelText] of OPENING_FLOAT_DENOMS){
+    const row=document.createElement("label");
+    row.className="openingFloatRow";
+    const label=document.createElement("span");
+    label.textContent=labelText;
+    const input=document.createElement("input");
+    input.type="number";input.min="0";input.step="1";input.inputMode="numeric";
+    input.value=String(previous ? previous.counts[denom] : 0);
+    input.setAttribute("aria-label",labelText+"の枚数");
+    const unit=document.createElement("span");
+    unit.textContent="枚";
+    row.append(label,input,unit);
+    section.appendChild(row);
+    inputs[denom]=input;
+    input.addEventListener("focus",()=>{if(input.value==="0") input.select();});
+  }
+  const totalText=document.createElement("div");
+  totalText.className="openingFloatTotal";
+  totalText.setAttribute("aria-live","polite");
+  section.appendChild(totalText);
+  const note=document.createElement("p");
+  note.className="openingFloatNote";
+  note.textContent=previous?"本日の登録済み釣銭です。変更すると上書きされます。":"開始時の釣銭を数えて入力してください。ない金種は0枚。";
+  section.appendChild(note);
+  function read(){
+    return parseOpeningFloat(Object.fromEntries(OPENING_FLOAT_DENOMS.map(([denom])=>[denom,inputs[denom].value])));
+  }
+  function refresh(){
+    const value=read();
+    totalText.textContent=value?"釣銭合計："+value.total.toLocaleString("ja-JP")+"円":"枚数は0以上の整数で入力してください。";
+    return value;
+  }
+  Object.values(inputs).forEach(input=>input.addEventListener("input",refresh));
+  refresh();
+  dialog.appendChild(section);
+  return {read,refresh};
+}
+function confirmOpeningFloat(fields,previous){
+  const record=fields.refresh();
+  if(!record){alert("釣銭の枚数は0以上の整数で入力してください。");return null;}
+  if(previous && JSON.stringify(record)!==JSON.stringify(previous)){
+    if(!confirm("本日登録済みの釣銭を変更しますか？\n新しい釣銭合計："+record.total.toLocaleString("ja-JP")+"円"))return null;
+  }else if(!previous && record.total===0){
+    if(!confirm("釣銭合計0円で営業開始しますか？"))return null;
+  }
+  return record;
+}
+
   if(openingBtn && businessStatus) openingBtn.addEventListener("click",()=>{
+    if(document.getElementById("posOpeningDialog")) return;
     ensureBusinessDay();
-    const lines=["【営業開始前の確認】","営業日："+dateKey(),"端末："+DEVICE_NAME,
-      "登録商品："+PRODUCTS.length+"種類","",...PRODUCTS.map(p=>p.name+"："+yen(p.price)),
-      "","この内容で営業を開始しますか？","売上はリセットされません。"];
-    if(!confirm(lines.join("\n"))) return;
-    try{
-      persistDaily({...daily,opened:true});
-      businessStatus.textContent="営業開始の設定を確認しました。";
-    }catch(e){alert("営業開始の記録を保存できません。責任者に連絡してください。");}
+    const openingDay=dateKey(), openingDevice=DEVICE_NAME;
+    const productSignature=JSON.stringify(PRODUCTS);
+    const previousFloat=loadOpeningFloat(openingDay,openingDevice);
+    const dialog=document.createElement("dialog");
+    dialog.id="posOpeningDialog";
+    const heading=document.createElement("h2");
+    heading.id="posOpeningHeading";
+    heading.textContent="営業開始前の確認";
+    dialog.setAttribute("aria-labelledby",heading.id);
+    dialog.appendChild(heading);
+    const rows=document.createElement("div");
+    rows.className="posOpeningRows";
+    ["営業日："+openingDay,"端末："+openingDevice,"登録商品："+PRODUCTS.length+"種類",
+      ...PRODUCTS.map(p=>p.name+"："+yen(p.price))].forEach(text=>{
+        const row=document.createElement("div");row.textContent=text;rows.appendChild(row);
+      });
+    dialog.appendChild(rows);
+    const fields=appendOpeningFloatFields(dialog,previousFloat);
+    const actions=document.createElement("div");
+    actions.className="posOpeningActions";
+    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="閉じる";
+    const begin=document.createElement("button");begin.type="button";begin.textContent="確認して営業開始";
+    cancel.onclick=()=>dialog.close();
+    begin.onclick=()=>{
+      if(dateKey()!==openingDay || DEVICE_NAME!==openingDevice || JSON.stringify(PRODUCTS)!==productSignature){
+        alert("日付・端末・商品設定が変わりました。営業開始をもう一度押してください。");
+        dialog.close();return;
+      }
+      const openingFloat=confirmOpeningFloat(fields,previousFloat);
+      if(!openingFloat)return;
+      try{
+        ensureBusinessDay();
+        saveOpeningFloat(openingDay,openingDevice,openingFloat);
+        persistDaily({...daily,opened:true});
+        businessStatus.textContent="営業開始の設定を確認しました。釣銭 "+yen(openingFloat.total)+" 登録済み";
+        dialog.close();
+      }catch(e){alert("釣銭の保存を確認できません。責任者に連絡してください。");}
+    };
+    actions.append(cancel,begin);
+    dialog.appendChild(actions);
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+    document.body.appendChild(dialog);
+    dialog.showModal();
   });
 
   function closingData(){
     ensureBusinessDay();
     const day=dateKey(), items=daily.items;
+    const openingFloat=loadOpeningFloat(day,DEVICE_NAME);
     const refunds=items.reduce((n,x)=>n+x.refunded,0);
     const refunded=items.reduce((n,x)=>n+x.refundAmount,0);
     const sold=items.reduce((n,x)=>n+x.sold,0);
     const bills=loadYen10000Log().filter(r=>r.device===DEVICE_NAME && dateKey(Number(r.ts))===day).length;
     const unsent=loadQueue().filter(r=>r.type==="sale" && r.device===DEVICE_NAME && dateKey(Number(r.ts))===day).length;
     const report=["📋【運営終了・端末売上報告】","営業日："+day,"端末売上合計："+yen(daily.total),
+      openingFloatReportLine(openingFloat),
       "販売："+sold+"個 / 返金："+refunds+"個（-"+yen(refunded)+"）","一万円札："+bills+"枚",
       "未送信売上："+unsent+"件","※端末内集計。現金実数ではありません。"];
     let message=report.join("\n");
@@ -453,7 +597,7 @@
       if(message.length+detail.length>470){message+="\n（商品明細の一部は省略）";break;}
       message+=detail;
     }
-    return {day,message,signature:JSON.stringify([day,DEVICE_NAME,daily.total,items,bills])};
+    return {day,message,signature:JSON.stringify([day,DEVICE_NAME,daily.total,items,bills,openingFloat])};
   }
 
   if(closingBtn && businessStatus) closingBtn.addEventListener("click",async ()=>{
@@ -1233,5 +1377,5 @@
 </body>
 </html>
 
-以前のままでふぉると
+
 
