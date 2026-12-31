@@ -556,7 +556,7 @@ async function notifyOpeningReport(day,device,record,products){
     await flushQueue();
     return loadQueue().some(r=>r.eventId===queued.eventId)
       ?"営業開始報告は未送信に保存済みです。"
-      :"営業開始報告の送信処理が完了しました。Discordへの到着をご確認ください。";
+      :"営業開始報告の送信処理が完了しました。";
   }
   if(getLastOpeningNotice(key)===signature && !confirm("同じ営業開始報告を送信処理済みです。再送しますか？")){
     return "営業開始報告は送信処理済みです。";
@@ -569,7 +569,7 @@ async function notifyOpeningReport(day,device,record,products){
   await flushQueue();
   return loadQueue().some(r=>r.eventId===data.eventId)
     ?"営業開始報告を未送信に保存しました。オンライン時に再送します。"
-    :"営業開始報告の送信処理が完了しました。Discordへの到着をご確認ください。";
+    :"営業開始報告の送信処理が完了しました。";
 }
 
   if(openingBtn && businessStatus) openingBtn.addEventListener("click",()=>{
