@@ -3,66 +3,1497 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>レジメニュー</title>
+  <title>恐竜レジ</title>
 
   <link rel="manifest" href="./manifest.json">
-  <meta name="theme-color" content="#111111">
+  <meta name="theme-color" content="#81d8d0">
 
   <style>
-    body{ margin:0; font-family:-apple-system,system-ui,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; background:#fafafa; }
-    h1{ margin:0; padding:14px 14px 10px; font-size:18px; }
-    .wrap{ padding:12px 14px; }
-    .card{
-      background:#fff; border:1px solid #ddd; border-radius:14px;
-      padding:14px; margin-bottom:12px;
-      box-shadow:0 6px 14px rgba(0,0,0,.05);
+    :root{ --barH:170px; --pressScale:.96; }
+    *{ box-sizing:border-box; }
+    html,body{ margin:0; padding:0; -webkit-text-size-adjust:100%; touch-action:manipulation; }
+    body{
+      font-family:-apple-system,system-ui,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+      background:#fafafa; overscroll-behavior:contain;
+      user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
     }
-    .title{ font-size:16px; font-weight:900; margin-bottom:6px; }
-    .desc{ font-size:13px; color:#555; margin-bottom:10px; line-height:1.4; }
-    a.btn{
-      display:block; text-align:center; text-decoration:none;
-      background:#1e88e5; color:#fff; font-weight:900;
-      padding:14px; border-radius:14px;
-      touch-action:manipulation;
+    h1{ margin:0; padding:12px 14px 8px; font-size:18px; }
+    #deviceLabel{ padding:0 14px 8px; font-weight:900; font-size:18px; color:#111; }
+    .app{ height:100svh; display:flex; flex-direction:column; }
+    .scroll{ flex:1; overflow:auto; -webkit-overflow-scrolling:touch; padding:0 12px calc(var(--barH) + 16px); }
+    .grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:4px; }
+    .card{ background:#fff; border:1px solid #ddd; border-radius:12px; padding:10px; }
+    .name{ font-size:14px; font-weight:900; text-align:center; margin-bottom:8px; }
+    button{
+      width:100%; border:0; border-radius:12px; font-weight:900; cursor:pointer;
+      -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+      appearance:none; -webkit-appearance:none; transform:translateZ(0);
+      transition:transform .06s ease,filter .12s ease,box-shadow .12s ease,opacity .12s ease;
+      box-shadow:0 2px 6px rgba(0,0,0,.08);
     }
-    .row{ display:flex; gap:10px; margin-top:12px; }
-    .pill{
-      flex:1; text-align:center; background:#111; color:#fff;
-      padding:10px; border-radius:12px; font-size:12px;
+    button:active,button.pressed{
+      transform:scale(var(--pressScale));
+      filter:brightness(.88);
+      box-shadow:0 1px 2px rgba(0,0,0,.14) inset;
+    }
+    button:disabled{ opacity:.6; cursor:default; }
+    .sale{ background:#1e88e5; color:#fff; font-size:30px; padding:26px 10px; border-radius:16px; min-height:96px; }
+    .refund{ background:#e53935; color:#fff; font-size:16px; padding:12px 10px; margin-top:8px; min-height:52px; }
+    .summary{ margin-top:14px; background:#111; color:#fff; border-radius:14px; padding:14px; }
+    .total{ font-size:28px; font-weight:900; margin-top:4px; }
+    .small{ font-size:13px; opacity:.9; margin-top:6px; }
+    .row{ display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; }
+    .ghost{ background:#f2f2f2; color:#111; padding:12px 10px; border-radius:12px; font-size:14px; font-weight:900; min-height:48px; }
+    .yen10000{
+      background:#ff9800; color:#111; font-size:22px; font-weight:900;
+      padding:26px 10px; border-radius:16px; min-height:96px;
+      border:3px solid #fff3cd; box-shadow:0 2px 6px rgba(0,0,0,.08);
+    }
+    .ownerCall{
+      background:#673ab7; color:#fff; font-size:22px; font-weight:900;
+      padding:26px 10px; border-radius:16px; min-height:96px;
+      border:3px solid #ede7f6; box-shadow:0 2px 6px rgba(0,0,0,.08);
+    }
+    .changeCall{
+      background:#00897b; color:#fff; font-size:22px; font-weight:900;
+      padding:26px 10px; border-radius:16px; min-height:96px;
+      border:3px solid #d7f4ef; box-shadow:0 2px 6px rgba(0,0,0,.08);
+    }
+    .bar{
+      position:fixed; left:0; right:0; bottom:0; z-index:99999;
+      background:#fff; border-top:1px solid #ddd; box-shadow:0 -6px 16px rgba(0,0,0,.15);
+      padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+      height:var(--barH); box-sizing:border-box;
+    }
+    .barTop{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+    .barTitle{ font-size:14px; font-weight:900; }
+    .barTotal{ font-size:18px; font-weight:900; }
+    .list{ max-height:70px; overflow:auto; border-top:1px dashed #ddd; padding-top:6px; font-size:13px; }
+    .lineItem{ display:flex; justify-content:space-between; padding:4px 0; }
+    .barBtns{ display:flex; gap:10px; margin-top:8px; }
+    .confirm{ flex:1; background:#2e7d32; color:#fff; font-size:18px; padding:14px; border-radius:14px; min-height:54px; }
+    .clear{ width:34%; background:#616161; color:#fff; font-size:15px; padding:14px; border-radius:14px; min-height:54px; }
+    .hint{ font-size:12px; color:#666; margin-top:6px; }
+    #tapToastWrap{
+      position:fixed; left:0; right:0; top:12px;
+      display:flex; justify-content:center;
+      pointer-events:none; z-index:1000000; padding:0 12px;
+    }
+    .tapToast{
+      background:rgba(17,17,17,.92); color:#fff; font-weight:900; font-size:15px;
+      padding:10px 14px; border-radius:999px; box-shadow:0 8px 20px rgba(0,0,0,.2);
+      transform:translateY(-8px) scale(.96); opacity:0;
+      transition:opacity .16s ease,transform .16s ease;
+      max-width:92vw; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .tapToast.show{ opacity:1; transform:translateY(0) scale(1); }
+    .pulseFlash{ position:absolute; inset:0; border-radius:inherit; background:rgba(255,255,255,.22); opacity:0; pointer-events:none; }
+    .hasFlash{ position:relative; overflow:hidden; }
+    .hasFlash.flash .pulseFlash{ animation:flashAnim .22s ease; }
+    @keyframes flashAnim{ 0%{ opacity:.55; } 100%{ opacity:0; } }
+  
+    .specialCard { display:flex; flex-direction:column; gap:8px; }
+    .specialCard button {
+      flex:1; min-height:0; padding:10px 6px; font-size:18px; border-radius:12px;
+    }
+    .businessButtons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 8px}
+    .businessButtons button{background:#2e7d32;color:#fff;font-size:18px;padding:15px 8px;min-height:52px}
+    .businessStatus{font-size:13px;color:#555;margin:0 2px 8px;overflow-wrap:anywhere}
+
+.openingFloatFields{margin:14px 0 10px;padding:12px;border:1px solid #a8cbb4;border-radius:12px;background:#f3faf5;color:#111;text-align:left}
+.openingFloatFields h3{font-size:18px;margin:0 0 8px}
+.openingFloatRow{display:grid;grid-template-columns:minmax(0,1fr) 90px 20px;gap:8px;align-items:center;margin:8px 0;font-size:16px;font-weight:bold}
+.openingFloatRow input{box-sizing:border-box;min-width:0;width:100%;font:inherit;font-size:18px;color:#111;background:#fff;border:1px solid #a2a2a2;border-radius:8px;padding:8px;text-align:right}
+.openingFloatTotal{font-weight:900;font-size:20px;text-align:right;margin-top:10px;overflow-wrap:anywhere}
+.openingFloatNote{font-size:13px;margin:8px 0 0;color:#444}
+
+#posOpeningDialog{width:min(92vw,460px);max-height:85vh;overflow:auto;box-sizing:border-box;border:2px solid #2e7d32;border-radius:16px;padding:16px;color:#111;background:#fff;z-index:100000}
+#posOpeningDialog h2{margin:0 0 10px;font-size:20px}
+.posOpeningRows>div{padding:6px 0;border-bottom:1px solid #ddd;font-size:16px}
+.posOpeningActions{display:flex;gap:8px;margin-top:14px}
+.posOpeningActions button{padding:12px 8px;font-size:16px;background:#eee;color:#111}
+.posOpeningActions button:last-child{background:#2e7d32;color:#fff}
+    dialog::backdrop { background:rgba(0,0,0,.45); }
+
+    /* 2027-01-01 恐竜専用・ティファニーブルーUI */
+    :root{--brand:#81d8d0;--deep:#176c66;--ink:#173c3a;--muted:#53706d;--edge:#d9eae7;--surface:#f1faf8}
+    html,body{height:100%;overflow:hidden;background:var(--surface);color:var(--ink)}
+    .app{height:100vh;height:100dvh;max-width:760px;margin:auto;display:flex;flex-direction:column}
+    .appHeader{flex-shrink:0;background:var(--brand);padding:calc(11px + env(safe-area-inset-top)) 16px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 2px 12px #173c3a0d}
+    h1{font-size:23px;font-weight:900;letter-spacing:.02em;padding:0;white-space:nowrap}
+    #deviceLabel{font-size:13px;padding:0;max-width:50%;text-align:right;overflow-wrap:anywhere;color:var(--ink)}
+    .scroll{min-height:0;flex:1;overflow-y:auto;padding:12px 12px 16px}
+    .staffNotice{background:#fff8e9;border:1px solid #e7c77b;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.55;color:#674714;font-weight:700;margin-bottom:12px}
+    .staffNotice strong{display:block;margin-bottom:3px;font-size:13px}
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:0}
+    .card{min-width:0;background:white;border:1px solid var(--edge);border-radius:16px;padding:9px;box-shadow:0 3px 12px #173c3a08}
+    .name{font-size:15px;line-height:1.3;overflow-wrap:anywhere;color:var(--ink);min-height:20px;margin:2px 0 8px}
+    button{font-family:inherit;box-shadow:none;line-height:1.2}
+    button:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+    .sale{background:var(--brand);color:#143d39;border:1px solid #6ec9bf;font-size:clamp(27px,8vw,36px);min-height:76px;padding:14px 5px;border-radius:12px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+    .refund{background:#fff0ef;color:#a33132;border:1px solid #f0c5c3;font-size:15px;min-height:40px;padding:8px;margin-top:7px;border-radius:10px}
+    .specialCard{gap:7px}
+    .specialCard button{flex:1;min-height:42px;font-size:clamp(13px,3.9vw,17px);padding:8px 3px;border-width:1px;white-space:normal;overflow-wrap:anywhere}
+    .yen10000{background:#ffebbb;border-color:#e6c166;color:#71500f}
+    .changeCall{background:#e0f4f2;border-color:#aadad5;color:#17645f}
+    .ownerCall{background:#eee9fb;border-color:#d5c8f2;color:#513792}
+    .businessButtons{gap:8px;margin:12px 0 6px}
+    .businessButtons button{color:var(--deep);background:#fff;border:1px solid #a9d9d2;border-radius:12px;font-size:16px;min-height:48px;padding:12px 6px}
+    .businessButtons #openingCheckBtn{background:#e0f4f2}
+    .businessStatus{color:var(--muted)}
+    .summary{background:white;color:var(--ink);border:1px solid var(--edge);border-radius:16px;padding:14px;box-shadow:0 3px 12px #173c3a08;margin-top:12px}
+    .summary .total{font-variant-numeric:tabular-nums}
+    .summary .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .ghost{background:#eaf5f3;color:var(--deep);min-height:42px;padding:9px 4px;border:1px solid #d3e8e5;font-size:13px}
+    #yenDateFilter{background:#eaf5f3!important}
+    #yenDateFilter label,#yenDateFilter input{min-width:0;max-width:100%}
+    #yenDateFilter input{font-size:16px}
+    .bar{position:relative;flex-shrink:0;height:auto;z-index:10;border-top:1px solid #b5ded9;background:#fff;box-shadow:0 -5px 18px #173c3a12;padding:10px 12px calc(9px + env(safe-area-inset-bottom));}
+    .barTop{margin-bottom:6px;gap:8px}
+    .barTitle{color:var(--muted);font-size:13px}
+    .barTotal{font-size:clamp(17px,5.3vw,23px);font-variant-numeric:tabular-nums;color:var(--ink);text-align:right;overflow-wrap:anywhere}
+    .list{max-height:62px;min-height:25px;color:var(--ink);border-top:1px dashed var(--edge);padding-top:3px}
+    .lineItem{gap:6px}
+    .barBtns{margin-top:6px;gap:8px}
+    .confirm{background:var(--deep);color:white;min-height:53px;font-size:20px;border-radius:12px;padding:12px}
+    .clear{background:#e6efee;color:#355957;width:32%;min-height:53px;font-size:16px;border-radius:12px;padding:12px 5px}
+    .hint{font-size:10px;color:var(--muted);line-height:1.45}
+    .tapToast{background:#173c3a}
+    #adminModal>div{border:1px solid #aadad5}
+    #adminClose{width:auto;flex-shrink:0}
+    #adminProducts>div{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)!important;gap:6px!important;padding:9px;background:var(--surface);border-radius:10px}
+    #adminProducts input:not([type=checkbox]){min-width:0}
+    #adminSave,.posOpeningActions button:last-child{background:var(--deep)!important}
+    #posOpeningDialog{border-color:var(--brand)}
+    .openingFloatFields{background:var(--surface);border-color:var(--edge)}
+    dialog{max-width:calc(100vw - 24px)}
+    @media(min-width:600px){.scroll{padding:16px 20px 20px}.appHeader,.bar{padding-left:20px;padding-right:20px}.sale{min-height:95px}}
+    @media(max-width:350px){.scroll{padding:8px}.card{padding:6px}.name{font-size:13px}.staffNotice{font-size:11px}.appHeader{padding-left:10px;padding-right:10px}.sale{min-height:64px}.bar{padding-left:8px;padding-right:8px}}
+
+  
+    /* 売上操作ボタン：白地・細い黒枠／入場料ボタン：濃いティファニーブルー */
+    #unlock,#lock,#adminBtn{
+      background:#fff;color:#222;border:1px solid #282828;
+      border-radius:0;box-shadow:none;font-size:15px;font-weight:500;
+      min-height:44px;padding:10px 4px;
+    }
+    #unlock:active,#lock:active,#adminBtn:active{background:#e5f5f3}
+    .sale[data-key="entry"]{
+      background:#49bcb2;border-color:#359e95;color:#143d39;
+    }
+    @media(max-width:350px){
+      #unlock,#lock,#adminBtn{font-size:13px}
     }
   </style>
 </head>
+
 <body>
-  <h1>レジメニュー</h1>
-  <div class="wrap">
-    <div class="card">
-      <div class="title">恐竜レジ（入場料 / グッズ / お散歩ダイナソー）</div>
-      <div class="desc">初回は端末名を　恐竜+責任者名　としてください</div>
-      <a class="btn" href="./entry.html">恐竜レジを開く</a>
-    </div>
+<div id="tapToastWrap"><div id="tapToast" class="tapToast"></div></div>
 
-    <div class="card">
-      <div class="title">ふわふわレジ（10分/30分）</div>
-      <div class="desc">初回は端末名を　ふわふわ+責任者名　としてください</div>
-      <a class="btn" href="./fuwafuwa.html">ふわふわレジを開く</a>
-    </div>
+<div class="app">
+  <header class="appHeader">
+    <h1>恐竜レジ</h1>
+    <div id="deviceLabel">端末：—</div>
+  </header>
 
-    <div class="row">
-      <div class="pill" id="net">判定中…</div>
-      
+  <div class="scroll">
+    <div class="staffNotice">
+      <strong>⚠️ スタッフの皆さんへ</strong>
+      一万円札を受け取ったら必ず「一万円札」を押してください。営業終了後に枚数を確認します。<br>
+      両替が必要な時は「両替」、トラブル時は「責任者呼び出し」を押してください。
+    </div>
+    <div class="grid" id="items"></div>
+    <div class="businessButtons">
+      <button id="openingCheckBtn" type="button">営業開始</button>
+      <button id="closingReportBtn" type="button">営業終了</button>
+    </div>
+    <div id="businessStatus" class="businessStatus" role="status"></div>
+
+    <div class="summary">
+      <div>売上合計</div>
+      <div class="total" id="total">＊＊＊＊</div>
+      <div class="small" id="counts">（非表示）</div>
+      <div class="small" id="yenCountView">一万円札：＊＊＊＊</div>
+
+      <div id="yenDateFilter" style="display:none; margin-top:10px; padding:10px; background:#222; border-radius:10px;">
+        <div style="font-weight:900; margin-bottom:6px;">一万円札の日時集計</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <label style="font-size:12px;">開始日時
+            <input id="yenFrom" type="datetime-local"
+              style="width:100%; box-sizing:border-box; margin-top:4px; padding:8px; border-radius:8px; border:1px solid #555;" />
+          </label>
+          <label style="font-size:12px;">終了日時
+            <input id="yenTo" type="datetime-local"
+              style="width:100%; box-sizing:border-box; margin-top:4px; padding:8px; border-radius:8px; border:1px solid #555;" />
+          </label>
+        </div>
+        <button class="ghost" id="yenFilterBtn" style="margin-top:8px;">この日時で集計</button>
+        <div class="small" id="yenRangeResult" style="margin-top:8px;">期間内：0回</div>
+      </div>
+
+      <div class="row">
+        <button class="ghost" id="unlock">売上を見る</button>
+        <button class="ghost" id="lock">隠す</button>
+        <button class="ghost" id="adminBtn">管理者</button>
+      </div>
+
+      <div class="small" id="dayInfo"></div>
+      <div class="small">アプリ版：2027-01-01</div>
     </div>
   </div>
 
-  <script>
-    // Service Worker 登録（オフライン起動用）
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(console.log);
+  <div class="bar">
+    <div class="barTop">
+      <div class="barTitle">確定前（まとめ）</div>
+      <div class="barTotal" id="pTotal">—</div>
+    </div>
+
+    <div class="list" id="pList">未選択</div>
+
+    <div class="barBtns">
+      <button class="confirm" id="confirmBtn">確定</button>
+      <button class="clear" id="clearBtn">クリア</button>
+    </div>
+
+    <div class="hint">※オンライン時はその場で送信／オフライン時は保存→復帰で自動送信</div>
+  </div>
+</div>
+
+<div id="adminModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:999999;">
+  <div style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+              width:min(720px,92vw); max-height:82vh; overflow:auto;
+              background:#fff; border-radius:16px; padding:14px; box-shadow:0 10px 30px rgba(0,0,0,.25);">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <div style="font-weight:900; font-size:18px;">管理者メニュー（恐竜レジ）</div>
+      <button id="adminClose" class="ghost" style="padding:10px 12px;">閉じる</button>
+    </div>
+
+    <div style="margin-top:10px; padding:10px; border:1px solid #eee; border-radius:12px;">
+      <div style="font-weight:900; margin-bottom:6px;">端末名（この端末）</div>
+      <input id="adminDevice" style="width:100%; padding:10px; font-size:16px; border-radius:10px; border:1px solid #ccc;" />
+      <div style="font-size:12px; color:#666; margin-top:6px;">例：受付A / 受付B / 恐竜受付</div>
+    </div>
+
+    <div style="margin-top:10px; padding:10px; border:1px solid #eee; border-radius:12px;">
+      <div style="font-weight:900; margin-bottom:6px;">一万円札通知メール先</div>
+      <input id="adminNotifyEmail" type="email"
+        style="width:100%; padding:10px; font-size:16px; border-radius:10px; border:1px solid #ccc;"
+        placeholder="例：fuwafuwakids555@gmail.com" />
+      <div style="font-size:12px; color:#666; margin-top:6px;">空欄の場合はGAS側の標準メール先に送信</div>
+    </div>
+
+    <div style="margin-top:10px; padding:10px; border:1px solid #eee; border-radius:12px;">
+      <div style="font-weight:900; margin-bottom:6px;">商品（名前・価格・返金）</div>
+      <div style="font-size:12px; color:#666; margin-bottom:8px;">※このページ（恐竜レジ）だけに保存されます</div>
+
+      <div id="adminProducts"></div>
+
+      <div style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;">
+        <button id="adminAdd" class="ghost" style="padding:10px 12px;">＋ 商品を追加</button>
+        <button id="adminReset" class="ghost" style="padding:10px 12px;">初期設定に戻す</button>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:10px; margin-top:12px;">
+      <button id="adminSave" style="flex:1; background:#2e7d32; color:#fff; border:0; border-radius:14px; font-weight:900; font-size:16px; padding:14px;">保存</button>
+      <button id="adminCancel" style="width:34%; background:#616161; color:#fff; border:0; border-radius:14px; font-weight:900; font-size:16px; padding:14px;">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(console.log);
+  }
+
+  const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbyT3SeO06Z5fpoZWbBZPmLrbEO88n7Dlx6vDhwwqJ5ZBIO-x7xSFAWKVXp88y6e_8d_aA/exec";
+  const ADMIN_PASSWORD = "0000";
+  const PASSWORD = "112345";
+
+  const DEVICE_KEY = "pos_device_name";
+  const PRODUCTS_KEY = "pos_products_entry_v1";
+  const QUEUE_KEY = "pos_queue_entry_v1";
+  const NOTIFY_EMAIL_KEY = "pos_notify_email_dinosaur_v1";
+  const DAILY_KEY = "pos_daily_sales_entry_v1";
+  const YEN10000_LOG_KEY = "pos_yen10000_log_entry_v1";
+
+  const DEFAULT_PRODUCTS = [
+    { key:"entry", name:"入場料", price:600, refundable:true },
+    { key:"goods", name:"グッズ", price:300, refundable:true },
+    { key:"walk", name:"お散歩ダイナソー", price:700, refundable:true }
+  ];
+
+  function deepClone(x){ return JSON.parse(JSON.stringify(x)); }
+
+  function getDeviceName(){
+    let name = localStorage.getItem(DEVICE_KEY);
+    if(!name){
+      name = prompt("このレジの名前を入力してください\n例：受付A / 受付B / 恐竜受付");
+      if(!name) name = "未設定";
+      localStorage.setItem(DEVICE_KEY, name);
     }
-    function upd(){ document.getElementById("net").textContent = navigator.onLine ? "オンライン" : "オフライン"; }
-    window.addEventListener("online", upd);
-    window.addEventListener("offline", upd);
-    upd();
-  </script>
+    return name;
+  }
+
+  let DEVICE_NAME = getDeviceName();
+
+　function getNotifyEmail(){
+  return localStorage.getItem(NOTIFY_EMAIL_KEY)
+      || "fuwafuwakids555@gmail.com";
+}
+
+  function loadProducts(){
+    try{
+      const raw = localStorage.getItem(PRODUCTS_KEY);
+      if(!raw) return deepClone(DEFAULT_PRODUCTS);
+      const arr = JSON.parse(raw);
+      if(!Array.isArray(arr) || !arr.length) return deepClone(DEFAULT_PRODUCTS);
+
+      return arr.map((p,i)=>({
+        key: (p.key && String(p.key)) || `p${i+1}`,
+        name: (p.name && String(p.name)) || "商品",
+        price: Number(p.price) || 0,
+        refundable: p.refundable !== false
+      }));
+    }catch(e){
+      return deepClone(DEFAULT_PRODUCTS);
+    }
+  }
+
+  function saveProducts(arr){
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(arr));
+  }
+
+  let PRODUCTS = loadProducts();
+  let restoredEntry = false;
+  // 入場料だけが商品設定からなくなっている場合に復元。ほかの商品・単価は変更しない。
+  if(!PRODUCTS.some(p=>p.key==="entry" || p.name.trim()==="入場料")){
+    PRODUCTS.unshift(deepClone(DEFAULT_PRODUCTS.find(p=>p.key==="entry")));
+    restoredEntry = true;
+  }
+
+  function loadQueue(){
+    try{ return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); }
+    catch(e){ return []; }
+  }
+
+  function saveQueue(q){
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+  }
+
+  function enqueueRows(rows){
+    if(!rows || !rows.length) return;
+    const q = loadQueue();
+    q.push(...rows);
+    saveQueue(q);
+  }
+
+  // 送信中に追加された未送信データを消さない。二重同時送信も防止。
+  let queueFlushPromise = null;
+  function flushQueue(){
+    if(queueFlushPromise) return queueFlushPromise;
+    if(!navigator.onLine || !loadQueue().length) return Promise.resolve(false);
+    queueFlushPromise = (async ()=>{
+      while(navigator.onLine){
+        const q = loadQueue();
+        if(!q.length) return true;
+        try{
+          const res = await fetch(GAS_WEBAPP_URL,{
+            method:"POST",
+            headers:{"Content-Type":"text/plain;charset=utf-8"},
+            body:JSON.stringify(q)
+          });
+          if(!res.ok) return false;
+          const result = await res.json();
+          if(!result || result.ok !== true) return false;
+          const sent = new Map();
+          q.forEach(r=>{const k=JSON.stringify(r);sent.set(k,(sent.get(k)||0)+1);});
+          const remaining = loadQueue().filter(r=>{
+            const k=JSON.stringify(r), n=sent.get(k)||0;
+            if(n){sent.set(k,n-1);return false;}
+            return true;
+          });
+          saveQueue(remaining);
+        }catch(e){return false;}
+      }
+      return false;
+    })().finally(()=>{queueFlushPromise=null;});
+    return queueFlushPromise;
+  }
+
+  window.addEventListener("online", flushQueue);
+  window.addEventListener("load", flushQueue);
+
+  const itemsEl = document.getElementById("items");
+  const pTotalEl = document.getElementById("pTotal");
+  const pListEl = document.getElementById("pList");
+  const totalEl = document.getElementById("total");
+  const countsEl = document.getElementById("counts");
+  const dayInfoEl = document.getElementById("dayInfo");
+  const deviceLbl = document.getElementById("deviceLabel");
+  const confirmBtn = document.getElementById("confirmBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const tapToastEl = document.getElementById("tapToast");
+  const yenCountViewEl = document.getElementById("yenCountView");
+  const yenDateFilterEl = document.getElementById("yenDateFilter");
+  const yenFromEl = document.getElementById("yenFrom");
+  const yenToEl = document.getElementById("yenTo");
+  const yenFilterBtn = document.getElementById("yenFilterBtn");
+  const yenRangeResultEl = document.getElementById("yenRangeResult");
+
+  let unlocked = false;
+  let pending = {};
+  let total = 0;
+  let counts = {};
+  let toastTimer = null;
+  let confirmBusy = false;
+  let yen10000Busy = false;
+  let ownerCallBusy = false;
+  let changeCallBusy = false;
+
+  // 日付・端末ごとの端末内売上。更新後に確定した取引を保存する。
+  let dailyKey = "";
+  let daily = null;
+  function dateKey(ts=Date.now()){
+    const d=new Date(ts), pad=n=>String(n).padStart(2,"0");
+    return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  }
+  function dayStore(){
+    try{const obj=JSON.parse(localStorage.getItem(DAILY_KEY)||"{}");return obj && typeof obj==="object" && !Array.isArray(obj)?obj:{};}
+    catch(e){return {};}
+  }
+  function ensureBusinessDay(ts=Date.now()){
+    const k=JSON.stringify([dateKey(ts),DEVICE_NAME]);
+    if(k===dailyKey && daily) return;
+    dailyKey=k;
+    daily=dayStore()[k]||{total:0,counts:{},items:[],opened:false,lastReport:null};
+    total=Number(daily.total)||0;
+    counts=daily.counts||{};
+  }
+  function persistDaily(next){
+    const data=dayStore();
+    data[dailyKey]=next;
+    localStorage.setItem(DAILY_KEY,JSON.stringify(data));
+    daily=next; total=next.total; counts=next.counts;
+  }
+  function newEventId(){
+    return typeof crypto!=="undefined" && crypto.randomUUID
+      ?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2);
+  }
+  function applySaleRows(rows){
+    const next=deepClone(daily);
+    for(const r of rows){
+      next.total+=r.subtotal;
+      next.counts[r.key]=(next.counts[r.key]||0)+r.qty;
+      let item=next.items.find(x=>x.key===r.key && x.name===r.name);
+      if(!item){item={key:r.key,name:r.name,sold:0,refunded:0,refundAmount:0,net:0};next.items.push(item);}
+      if(r.qty>0) item.sold+=r.qty;
+      else {item.refunded-=r.qty;item.refundAmount-=r.subtotal;}
+      item.net+=r.subtotal;
+    }
+    return next;
+  }
+  ensureBusinessDay();
+
+  const openingBtn=document.getElementById("openingCheckBtn");
+  const closingBtn=document.getElementById("closingReportBtn");
+  const businessStatus=document.getElementById("businessStatus");
+  if(restoredEntry && businessStatus){
+    businessStatus.textContent="入場料を初期設定（600円）で復元しました。管理者メニューで単価をご確認ください。";
+  }
+  let closingBusy=false;
+  const yen=n=>Number(n).toLocaleString("ja-JP")+"円";
+
+
+// 営業開始時の釣銭記録。売上には加算しない。
+const OPENING_FLOAT_DENOMS = [[5000,"5,000円札"],[1000,"1,000円札"],[500,"500円玉"],[100,"100円玉"]];
+function openingFloatKey(day,device){
+  return "posOpeningFloatV1:"+JSON.stringify([day,device]);
+}
+function parseOpeningFloat(values){
+  const counts={};
+  let total=0;
+  for(const [denom] of OPENING_FLOAT_DENOMS){
+    const raw=String(values[denom] ?? "").trim();
+    if(!/^\d+$/.test(raw)) return null;
+    const count=Number(raw);
+    if(!Number.isSafeInteger(count) || count<0) return null;
+    counts[denom]=count;
+    total+=denom*count;
+    if(!Number.isSafeInteger(total)) return null;
+  }
+  return {counts,total};
+}
+function loadOpeningFloat(day,device){
+  try{
+    const raw=localStorage.getItem(openingFloatKey(day,device));
+    if(raw===null) return null;
+    const data=JSON.parse(raw);
+    return data && data.counts ? parseOpeningFloat(data.counts):null;
+  }catch(e){return null;}
+}
+function saveOpeningFloat(day,device,record){
+  const valid=parseOpeningFloat(record.counts);
+  if(!valid) throw new Error("釣銭の枚数が不正です");
+  localStorage.setItem(openingFloatKey(day,device),JSON.stringify({...valid,savedAt:Date.now()}));
+}
+function openingFloatReportLine(record){
+  if(!record) return "開始釣銭：未登録";
+  return "開始釣銭："+record.total.toLocaleString("ja-JP")+"円（5千札"+record.counts[5000]+"枚、千円札"+record.counts[1000]+"枚、500円玉"+record.counts[500]+"枚、100円玉"+record.counts[100]+"枚）";
+}
+function appendOpeningFloatFields(dialog, previous){
+  const section=document.createElement("section");
+  section.className="openingFloatFields";
+  const title=document.createElement("h3");
+  title.textContent="営業開始時の釣銭";
+  section.appendChild(title);
+  const inputs={};
+  for(const [denom,labelText] of OPENING_FLOAT_DENOMS){
+    const row=document.createElement("label");
+    row.className="openingFloatRow";
+    const label=document.createElement("span");
+    label.textContent=labelText;
+    const input=document.createElement("input");
+    input.type="number";input.min="0";input.step="1";input.inputMode="numeric";
+    input.value=String(previous ? previous.counts[denom] : 0);
+    input.setAttribute("aria-label",labelText+"の枚数");
+    const unit=document.createElement("span");
+    unit.textContent="枚";
+    row.append(label,input,unit);
+    section.appendChild(row);
+    inputs[denom]=input;
+    input.addEventListener("focus",()=>{if(input.value==="0") input.select();});
+  }
+  const totalText=document.createElement("div");
+  totalText.className="openingFloatTotal";
+  totalText.setAttribute("aria-live","polite");
+  section.appendChild(totalText);
+  const note=document.createElement("p");
+  note.className="openingFloatNote";
+  note.textContent=previous?"本日の登録済み釣銭です。変更すると上書きされます。":"開始時の釣銭を数えて入力してください。ない金種は0枚。";
+  section.appendChild(note);
+  function read(){
+    return parseOpeningFloat(Object.fromEntries(OPENING_FLOAT_DENOMS.map(([denom])=>[denom,inputs[denom].value])));
+  }
+  function refresh(){
+    const value=read();
+    totalText.textContent=value?"釣銭合計："+value.total.toLocaleString("ja-JP")+"円":"枚数は0以上の整数で入力してください。";
+    return value;
+  }
+  Object.values(inputs).forEach(input=>input.addEventListener("input",refresh));
+  refresh();
+  dialog.appendChild(section);
+  return {read,refresh};
+}
+function confirmOpeningFloat(fields,previous){
+  const record=fields.refresh();
+  if(!record){alert("釣銭の枚数は0以上の整数で入力してください。");return null;}
+  if(previous && JSON.stringify(record)!==JSON.stringify(previous)){
+    if(!confirm("本日登録済みの釣銭を変更しますか？\n新しい釣銭合計："+record.total.toLocaleString("ja-JP")+"円"))return null;
+  }else if(!previous && record.total===0){
+    if(!confirm("釣銭合計0円で営業開始しますか？"))return null;
+  }
+  return record;
+}
+
+
+// 営業開始通知は売上の登録ではなく、既存の責任者呼び出し通知経路を使う。
+let openingReportBusy=false;
+function openingNoticeMessage(day,record,details){
+  const lines=["✅【営業開始報告】","営業日："+day,
+    "開始時刻："+new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",hour12:false}),
+    openingFloatReportLine(record),"※釣銭は売上に含みません。"];
+  let message=lines.join("\n");
+  for(const detail of details){
+    if(message.length+detail.length+1>470){message+="\n（設定明細の一部は省略）";break;}
+    message+="\n"+detail;
+  }
+  return message;
+}
+function getLastOpeningNotice(key){
+  try{return localStorage.getItem(key+":notice")||"";}catch(e){return "";}
+}
+
+async function notifyOpeningReport(day,device,record,products){
+  const signature=JSON.stringify([day,device,record,products]);
+  const key=openingFloatKey(day,device);
+  const queued=loadQueue().filter(r=>r.reportKind==="opening_float" && r.reportDate===day && r.device===device).pop();
+  if(queued && queued.reportSignature===signature){
+    await flushQueue();
+    return loadQueue().some(r=>r.eventId===queued.eventId)
+      ?"営業開始報告は未送信に保存済みです。"
+      :"営業開始報告の送信処理が完了しました。";
+  }
+  if(getLastOpeningNotice(key)===signature && !confirm("同じ営業開始報告を送信処理済みです。再送しますか？")){
+    return "営業開始報告は送信処理済みです。";
+  }
+  const data={type:"owner_call",ts:Date.now(),device,page:"恐竜レジ（営業開始）",
+    message:openingNoticeMessage(day,record,["登録商品："+products.length+"種類",...products.map(p=>p.name+"："+yen(p.price))]),
+    notifyEmail:getNotifyEmail(),reportKind:"opening_float",reportDate:day,reportSignature:signature,eventId:newEventId()};
+  enqueueRows([data]);
+  localStorage.setItem(key+":notice",signature);
+  await flushQueue();
+  return loadQueue().some(r=>r.eventId===data.eventId)
+    ?"営業開始報告を未送信に保存しました。オンライン時に再送します。"
+    :"営業開始報告の送信処理が完了しました。";
+}
+
+  if(openingBtn && businessStatus) openingBtn.addEventListener("click",()=>{
+    if(openingReportBusy || document.getElementById("posOpeningDialog")) return;
+    ensureBusinessDay();
+    const openingDay=dateKey(), openingDevice=DEVICE_NAME;
+    const productSignature=JSON.stringify(PRODUCTS);
+    const previousFloat=loadOpeningFloat(openingDay,openingDevice);
+    const dialog=document.createElement("dialog");
+    dialog.id="posOpeningDialog";
+    const heading=document.createElement("h2");
+    heading.id="posOpeningHeading";
+    heading.textContent="営業開始前の確認";
+    dialog.setAttribute("aria-labelledby",heading.id);
+    dialog.appendChild(heading);
+    const rows=document.createElement("div");
+    rows.className="posOpeningRows";
+    ["営業日："+openingDay,"端末："+openingDevice,"登録商品："+PRODUCTS.length+"種類",
+      ...PRODUCTS.map(p=>p.name+"："+yen(p.price))].forEach(text=>{
+        const row=document.createElement("div");row.textContent=text;rows.appendChild(row);
+      });
+    dialog.appendChild(rows);
+    const fields=appendOpeningFloatFields(dialog,previousFloat);
+    const actions=document.createElement("div");
+    actions.className="posOpeningActions";
+    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="閉じる";
+    const begin=document.createElement("button");begin.type="button";begin.textContent="確認して営業開始";
+    cancel.onclick=()=>dialog.close();
+    begin.onclick=async ()=>{
+      if(openingReportBusy) return;
+      if(dateKey()!==openingDay || DEVICE_NAME!==openingDevice || JSON.stringify(PRODUCTS)!==productSignature){
+        alert("日付・端末・商品設定が変わりました。営業開始をもう一度押してください。");
+        dialog.close();return;
+      }
+      const openingFloat=confirmOpeningFloat(fields,previousFloat);
+      if(!openingFloat)return;
+      try{
+        ensureBusinessDay();
+        saveOpeningFloat(openingDay,openingDevice,openingFloat);
+        persistDaily({...daily,opened:true});
+      }catch(e){alert("釣銭の保存を確認できません。責任者に連絡してください。");return;}
+      openingReportBusy=true;begin.disabled=true;openingBtn.disabled=true;
+      const products=JSON.parse(productSignature);
+      const statusPrefix="釣銭 "+yen(openingFloat.total)+" 登録済み。";
+      businessStatus.textContent=statusPrefix+"営業開始報告の送信処理中です。";
+      dialog.close();
+      try{
+        businessStatus.textContent=statusPrefix+await notifyOpeningReport(openingDay,openingDevice,openingFloat,products);
+      }catch(e){
+        businessStatus.textContent=statusPrefix+"営業開始通知の保存または送信を確認できません。責任者に連絡してください。";
+      }finally{
+        openingReportBusy=false;openingBtn.disabled=false;
+      }
+    };
+    actions.append(cancel,begin);
+    dialog.appendChild(actions);
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
+
+  function closingData(){
+    ensureBusinessDay();
+    const day=dateKey(), items=daily.items;
+    const openingFloat=loadOpeningFloat(day,DEVICE_NAME);
+    const refunds=items.reduce((n,x)=>n+x.refunded,0);
+    const refunded=items.reduce((n,x)=>n+x.refundAmount,0);
+    const sold=items.reduce((n,x)=>n+x.sold,0);
+    const bills=loadYen10000Log().filter(r=>r.device===DEVICE_NAME && dateKey(Number(r.ts))===day).length;
+    const unsent=loadQueue().filter(r=>r.type==="sale" && r.device===DEVICE_NAME && dateKey(Number(r.ts))===day).length;
+    const report=["📋【運営終了・端末売上報告】","営業日："+day,"端末売上合計："+yen(daily.total),
+      openingFloatReportLine(openingFloat),
+      "販売："+sold+"個 / 返金："+refunds+"個（-"+yen(refunded)+"）","一万円札："+bills+"枚",
+      "未送信売上："+unsent+"件","※端末内集計。現金実数ではありません。"];
+    let message=report.join("\n");
+    for(const item of items){
+      const detail="\n・"+item.name+"："+item.sold+"個（返金"+item.refunded+"個） / "+yen(item.net);
+      if(message.length+detail.length>470){message+="\n（商品明細の一部は省略）";break;}
+      message+=detail;
+    }
+    return {day,message,signature:JSON.stringify([day,DEVICE_NAME,daily.total,items,bills,openingFloat])};
+  }
+
+  if(closingBtn && businessStatus) closingBtn.addEventListener("click",async ()=>{
+    if(closingBusy) return;
+    if(Object.keys(pending).length){alert("確定前の商品があります。確定またはクリアしてから営業終了してください。");return;}
+    const report=closingData();
+    if(!confirm("本日の営業終了報告を責任者へ送信しますか？\n売上はリセットされません。"))return;
+    if(loadQueue().some(r=>r.reportKind==="closing_sales" && r.reportSignature===report.signature)){
+      businessStatus.textContent="同じ終了報告が未送信に保存されています。";
+      if(navigator.onLine) flushQueue();
+      return;
+    }
+    if(daily.lastReport===report.signature && !confirm("同じ内容の終了報告を送信処理済みです。再送しますか？"))return;
+    closingBusy=true;closingBtn.disabled=true;closingBtn.textContent="報告中…";
+    businessStatus.textContent="終了報告の送信処理中です。";
+    const data={type:"owner_call",ts:Date.now(),device:DEVICE_NAME,page:"恐竜レジ（運営終了）",
+      message:report.message,notifyEmail:getNotifyEmail(),reportKind:"closing_sales",
+      reportDate:report.day,reportSignature:report.signature,eventId:newEventId()};
+    try{
+      enqueueRows([data]);
+      persistDaily({...daily,lastReport:report.signature});
+      await flushQueue();
+      businessStatus.textContent=loadQueue().some(r=>r.eventId===data.eventId)
+        ?"終了報告を未送信に保存しました。オンライン時に再送します。"
+        :"終了報告の送信処理が完了しました。";
+    }catch(e){
+      businessStatus.textContent="終了報告の保存または送信を確認できません。責任者に連絡してください。";
+    }finally{
+      closingBusy=false;closingBtn.disabled=false;closingBtn.textContent="営業終了";
+    }
+  });
+
+  function vibrate(ms=18){
+    if(navigator.vibrate) navigator.vibrate(ms);
+  }
+
+  function showToast(text){
+    tapToastEl.textContent = text;
+    tapToastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>tapToastEl.classList.remove("show"), 520);
+  }
+
+  function pressFx(el){
+    if(!el) return;
+    el.classList.add("pressed");
+    el.classList.add("flash");
+    setTimeout(()=>el.classList.remove("pressed"), 90);
+    setTimeout(()=>el.classList.remove("flash"), 220);
+  }
+
+  function attachButtonPressFeedback(root=document){
+    root.querySelectorAll("button").forEach(btn=>{
+      if(!btn.classList.contains("hasFlash")){
+        btn.classList.add("hasFlash");
+        const span = document.createElement("span");
+        span.className = "pulseFlash";
+        btn.appendChild(span);
+      }
+    });
+  }
+
+  function loadYen10000Log(){
+    try{
+      const raw = JSON.parse(localStorage.getItem(YEN10000_LOG_KEY) || "[]");
+      return Array.isArray(raw) ? raw : [];
+    }catch(e){
+      return [];
+    }
+  }
+
+  function saveYen10000Log(arr){
+    localStorage.setItem(YEN10000_LOG_KEY, JSON.stringify(arr));
+  }
+
+  function recordYen10000Press(ts){
+    const arr = loadYen10000Log();
+    arr.push({
+      ts: Number(ts || Date.now()),
+      device: DEVICE_NAME
+    });
+    saveYen10000Log(arr);
+  }
+
+  function startOfTodayTs(){
+    const d = new Date();
+    d.setHours(0,0,0,0);
+    return d.getTime();
+  }
+
+  function endOfTodayTs(){
+    const d = new Date();
+    d.setHours(23,59,59,999);
+    return d.getTime();
+  }
+
+  function countYen10000Between(fromTs, toTs){
+    return loadYen10000Log().filter(r => {
+      const ts = Number(r && r.ts);
+      return Number.isFinite(ts) && ts >= fromTs && ts <= toTs;
+    }).length;
+  }
+
+  function toDatetimeLocalValue(ts){
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2,"0");
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function initYenDateFilter(){
+    yenFromEl.value = toDatetimeLocalValue(startOfTodayTs());
+    yenToEl.value = toDatetimeLocalValue(Date.now());
+    updateYenRangeResult();
+  }
+
+  function updateYenRangeResult(){
+    if(!unlocked) return;
+
+    const fromTs = yenFromEl.value ? new Date(yenFromEl.value).getTime() : startOfTodayTs();
+    const toTs = yenToEl.value ? new Date(yenToEl.value).getTime() + 59_999 : endOfTodayTs();
+
+    if(!Number.isFinite(fromTs) || !Number.isFinite(toTs)){
+      yenRangeResultEl.textContent = "日時を正しく選択してください";
+      return;
+    }
+
+    if(fromTs > toTs){
+      yenRangeResultEl.textContent = "開始日時が終了日時より後になっています";
+      return;
+    }
+
+    const c = countYen10000Between(fromTs, toTs);
+    yenRangeResultEl.textContent = `期間内：${c}回`;
+  }
+
+  function handleYen10000Click(){
+    if(yen10000Busy || !confirm("一万円札を1枚記録しますか？")) return;
+
+    yen10000Busy = true;
+
+    const pressedTs = Date.now();
+    recordYen10000Press(pressedTs);
+    render();
+    updateYenRangeResult();
+
+    const btn = document.getElementById("yen10000Btn");
+    if(btn){
+      btn.disabled = true;
+      btn.textContent = "送信中…";
+    }
+
+    const data = {
+      type: "yen10000",
+      ts: pressedTs,
+      device: DEVICE_NAME,
+      page: "恐竜レジ",
+      message: "一万円札が使用されました",
+      notifyEmail: getNotifyEmail()
+    };
+
+    function done(text){
+      showToast(text);
+      vibrate(30);
+      yen10000Busy = false;
+      const b = document.getElementById("yen10000Btn");
+      if(b){
+        b.disabled = false;
+        b.textContent = "一万円札";
+      }
+    }
+
+    if(navigator.onLine){
+      fetch(GAS_WEBAPP_URL,{
+        method:"POST",
+        headers:{ "Content-Type":"text/plain;charset=utf-8" },
+        body: JSON.stringify(data)
+      }).then(res=>{
+        if(res.ok){
+          done("一万円札通知を送信しました");
+        }else{
+          enqueueRows([data]);
+          done("送信失敗のため保存しました");
+        }
+      }).catch(()=>{
+        enqueueRows([data]);
+        done("オフライン保存しました");
+      });
+    }else{
+      enqueueRows([data]);
+      done("オフライン保存しました");
+    }
+  }
+
+  function handleOwnerCallClick(message){
+    if(ownerCallBusy) return;
+
+    ownerCallBusy = true;
+    const btn = document.getElementById("ownerCallBtn");
+
+    if(btn){
+      btn.disabled = true;
+      btn.textContent = "送信中…";
+    }
+
+    const data = {
+      type: "owner_call",
+      ts: Date.now(),
+      device: DEVICE_NAME,
+      page: "恐竜レジ",
+      message:message,
+      notifyEmail: getNotifyEmail()
+    };
+
+    function done(text){
+      showToast(text);
+      vibrate(30);
+      ownerCallBusy = false;
+
+      const b = document.getElementById("ownerCallBtn");
+      if(b){
+        b.disabled = false;
+        b.textContent = "責任者呼び出し";
+      }
+    }
+
+    if(navigator.onLine){
+      fetch(GAS_WEBAPP_URL,{
+        method:"POST",
+        headers:{ "Content-Type":"text/plain;charset=utf-8" },
+        body: JSON.stringify(data)
+      }).then(res=>{
+        if(res.ok){
+          done("責任者呼び出しを送信しました");
+        }else{
+          enqueueRows([data]);
+          done("送信失敗のため保存しました");
+        }
+      }).catch(()=>{
+        enqueueRows([data]);
+        done("オフライン保存しました");
+      });
+    }else{
+      enqueueRows([data]);
+      done("オフライン保存しました");
+    }
+  }
+
+
+  function handleChangeCallClick(message){
+    if(changeCallBusy) return;
+
+    changeCallBusy = true;
+    const btn = document.getElementById("changeCallBtn");
+
+    if(btn){
+      btn.disabled = true;
+      btn.textContent = "送信中…";
+    }
+
+    const data = {
+      type: "change_call",
+      ts: Date.now(),
+      device: DEVICE_NAME,
+      page: "恐竜レジ",
+      message
+    };
+
+    function done(text){
+      showToast(text);
+      vibrate(30);
+      changeCallBusy = false;
+
+      const b = document.getElementById("changeCallBtn");
+      if(b){
+        b.disabled = false;
+        b.textContent = "両替";
+      }
+    }
+
+    if(navigator.onLine){
+      fetch(GAS_WEBAPP_URL,{
+        method:"POST",
+        headers:{ "Content-Type":"text/plain;charset=utf-8" },
+        body: JSON.stringify(data)
+      }).then(res=>{
+        if(res.ok){
+          done("両替呼び出しを送信しました");
+        }else{
+          enqueueRows([data]);
+          done("送信失敗のため保存しました");
+        }
+      }).catch(()=>{
+        enqueueRows([data]);
+        done("オフライン保存しました");
+      });
+    }else{
+      enqueueRows([data]);
+      done("オフライン保存しました");
+    }
+  }
+
+  function notifyOwner() {
+    const btn = document.getElementById('ownerCallBtn');
+    if (!btn || btn.disabled || ownerCallBusy || document.getElementById('ownerDialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'ownerDialog';
+    dialog.style.cssText = 'width:min(90vw,440px);max-height:85vh;overflow:auto;box-sizing:border-box;border:2px solid #673ab7;border-radius:16px;padding:16px;color:#111;background:white';
+    dialog.innerHTML = `<form method="dialog">
+      <h2 style="margin-top:0">責任者呼び出し</h2>
+      <p>呼び出し理由を選択してください（複数可）</p>
+      ${['クレーム対応','機材トラブル(音楽が止まったなど)','スタッフ交代・休憩','緊急対応(強風など)','問合せが来た','その他','美女がいる(橋本専用)'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:10px;margin:6px 0;border:1px solid #aaa;border-radius:10px;font-size:20px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
+      <textarea id="ownerOther" hidden maxlength="200" placeholder="その他の理由を入力" style="box-sizing:border-box;width:100%;font-size:18px" rows="2"></textarea>
+      <div style="display:flex;gap:10px;margin-top:14px">
+        <button type="button" id="ownerCancel" style="flex:1;padding:12px;font-size:18px">キャンセル</button>
+        <button type="button" id="ownerSend" disabled style="flex:1;padding:12px;font-size:18px;background:#673ab7;color:white;border-radius:8px">送信する</button>
+      </div></form>`;
+    document.body.appendChild(dialog);
+    const selected = () => Array.from(dialog.querySelectorAll('input:checked'), input => input.value);
+    const other = dialog.querySelector('#ownerOther');
+    const send = dialog.querySelector('#ownerSend');
+    const update = () => {
+      const items = selected();
+      other.hidden = !items.includes('その他');
+      send.disabled = !items.length || (!other.hidden && !other.value.trim());
+    };
+    dialog.addEventListener('change', update);
+    other.addEventListener('input', update);
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.querySelector('#ownerCancel').onclick = () => dialog.close();
+    dialog.querySelector('form').onsubmit = event => event.preventDefault();
+    send.onclick = () => {
+      update();
+      if (send.disabled || btn.disabled) return;
+      const reasons = selected().map(item => item === 'その他' ? 'その他：'+other.value.trim() : item);
+      send.disabled = true;
+      dialog.close();
+      handleOwnerCallClick('呼び出し理由：' + reasons.join('、'));
+    };
+    dialog.showModal();
+  }
+
+  function notifyChange() {
+    const btn = document.getElementById('changeCallBtn');
+    if (!btn || btn.disabled || changeCallBusy || document.getElementById('changeDialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'changeDialog';
+    dialog.style.cssText = 'width:min(88vw,420px);box-sizing:border-box;border:2px solid #00897b;border-radius:16px;padding:20px;color:#111;background:white';
+    dialog.innerHTML = `<form method="dialog">
+      <h2 style="margin-top:0">両替依頼</h2>
+      <p>必要な硬貨・紙幣を選択してください（複数可）</p>
+      ${['100円玉','500円玉','1,000円札'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:15px;margin:8px 0;border:1px solid #aaa;border-radius:10px;font-size:24px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
+      <div style="display:flex;gap:10px;margin-top:18px">
+        <button type="button" id="changeCancel" style="flex:1;padding:12px;font-size:18px">キャンセル</button>
+        <button type="button" id="changeSend" disabled style="flex:1;padding:12px;font-size:18px;background:#00897b;color:white;border-radius:8px">送信する</button>
+      </div></form>`;
+    document.body.appendChild(dialog);
+    const selected = () => Array.from(dialog.querySelectorAll('input:checked'), input => input.value);
+    const send = dialog.querySelector('#changeSend');
+    dialog.addEventListener('change', () => { send.disabled = !selected().length; });
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.querySelector('#changeCancel').onclick = () => dialog.close();
+    dialog.querySelector('form').onsubmit = event => event.preventDefault();
+    send.onclick = () => {
+      const items = selected();
+      if (!items.length || btn.disabled) return;
+      send.disabled = true;
+      dialog.close();
+      handleChangeCallClick('必要な両替：' + items.join('、'));
+    };
+    dialog.showModal();
+  }
+
+  function renderProducts(){
+    itemsEl.innerHTML = "";
+
+    PRODUCTS.forEach(p=>{
+      const d = document.createElement("div");
+      d.className = "card";
+      d.innerHTML = `
+        <div class="name">${escapeHtml(p.name)}</div>
+        <button class="sale hasFlash" data-key="${escapeHtml(p.key)}" data-sign="1">¥${Number(p.price).toLocaleString()}<span class="pulseFlash"></span></button>
+        ${p.refundable ? `<button class="refund hasFlash" data-key="${escapeHtml(p.key)}" data-sign="-1">返金<span class="pulseFlash"></span></button>` : ``}
+      `;
+      itemsEl.appendChild(d);
+
+    });
+
+    const special = document.createElement("div");
+    special.className = "card specialCard";
+    special.innerHTML = `
+      <button class="yen10000" id="yen10000Btn">一万円札</button>
+      <button class="changeCall" id="changeCallBtn">両替</button>
+      <button class="ownerCall" id="ownerCallBtn">責任者呼び出し</button>
+    `;
+    itemsEl.appendChild(special);
+
+    attachButtonPressFeedback(itemsEl);
+  }
+
+  itemsEl.addEventListener("pointerdown", (e)=>{
+    const b = e.target.closest("button");
+    if(!b) return;
+    pressFx(b);
+  });
+
+  itemsEl.addEventListener("click", (e)=>{
+    const b = e.target.closest("button");
+    if(!b) return;
+
+    if(b.id === "yen10000Btn"){
+      handleYen10000Click();
+      return;
+    }
+
+    if(b.id === "ownerCallBtn"){
+      notifyOwner();
+      return;
+    }
+
+    if(b.id === "changeCallBtn"){
+      notifyChange();
+      return;
+    }
+
+    const key = b.dataset.key;
+    const sign = Number(b.dataset.sign || 0);
+    const p = PRODUCTS.find(x => x.key === key);
+    if(!p || !sign) return;
+    
+
+    if(!pending[key]){
+      pending[key] = { name:p.name, price:Number(p.price)||0, qty:0 };
+    }
+
+    pending[key].qty += sign;
+
+    if(pending[key].qty === 0){
+      delete pending[key];
+    }
+
+    vibrate(sign > 0 ? 15 : 22);
+    showToast(sign > 0 ? `追加：${p.name}` : `返金：${p.name}`);
+    renderPending();
+  });
+
+  confirmBtn.addEventListener("pointerdown", ()=>pressFx(confirmBtn));
+  clearBtn.addEventListener("pointerdown", ()=>pressFx(clearBtn));
+
+  confirmBtn.addEventListener("click", ()=>{
+    if(confirmBusy) return;
+
+    const keys = Object.keys(pending);
+    if(!keys.length){
+      showToast("商品を選んでください");
+      vibrate(12);
+      return;
+    }
+
+    confirmBusy = true;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "送信中…";
+
+    const nowTs = Date.now();
+    ensureBusinessDay(nowTs);
+    const rows = [];
+
+    keys.forEach(k=>{
+      const it = pending[k];
+      const sub = it.price * it.qty;
+
+      rows.push({
+        type: "sale",
+        ts: nowTs,
+        device: DEVICE_NAME,
+        key: k,
+        name: it.name,
+        unitPrice: it.price,
+        qty: it.qty,
+        subtotal: sub,
+        eventId: newEventId()
+      });
+    });
+
+    // 確定時点で保存し、ネットに接続している場合はキューを送信。
+    const previous=deepClone(daily);
+    try{
+      persistDaily(applySaleRows(rows));
+      try{enqueueRows(rows);}catch(e){persistDaily(previous);throw e;}
+    }catch(e){
+      alert("売上を端末に保存できません。確定前の商品を残しました。責任者に連絡してください。");
+      confirmBusy=false;confirmBtn.disabled=false;confirmBtn.textContent="確定";
+      return;
+    }
+    flushQueue();
+
+    pending = {};
+    render();
+    renderPending();
+    showToast("確定しました");
+    vibrate(25);
+
+    confirmBusy = false;
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = "確定";
+  });
+
+  clearBtn.addEventListener("click", ()=>{
+    pending = {};
+    renderPending();
+    showToast("クリアしました");
+    vibrate(14);
+  });
+
+  document.getElementById("unlock").addEventListener("click", (e)=>{
+    pressFx(e.currentTarget);
+    const pw = prompt("パスワード");
+
+    if(pw === PASSWORD){
+      unlocked = true;
+      yenDateFilterEl.style.display = "block";
+      render();
+      updateYenRangeResult();
+      showToast("売上を表示しました");
+    }else if(pw !== null){
+      alert("パスワードが違います");
+    }
+  });
+
+  document.getElementById("lock").addEventListener("click", (e)=>{
+    pressFx(e.currentTarget);
+    unlocked = false;
+    yenDateFilterEl.style.display = "none";
+    render();
+    showToast("売上を隠しました");
+  });
+
+  function render(){
+    ensureBusinessDay();
+    deviceLbl.textContent = "端末： " + DEVICE_NAME;
+
+    if(unlocked){
+      totalEl.textContent = `¥${total.toLocaleString()}`;
+      countsEl.textContent = PRODUCTS.map(p => `${p.name}:${counts[p.key]||0}回`).join(" / ");
+
+      const todayYenCount = countYen10000Between(startOfTodayTs(), endOfTodayTs());
+      yenCountViewEl.textContent = `一万円札（今日）：${todayYenCount}回`;
+    }else{
+      totalEl.textContent = "＊＊＊＊";
+      countsEl.textContent = "（非表示）";
+      yenCountViewEl.textContent = "一万円札：＊＊＊＊";
+    }
+
+    const ds = new Date().toLocaleDateString("ja-JP");
+    dayInfoEl.textContent = `日付:${ds} / 端末:${DEVICE_NAME} / ${navigator.onLine ? "オンライン" : "オフライン"}`;
+  }
+
+  function renderPending(){
+    const items = Object.values(pending);
+
+    if(!items.length){
+      pTotalEl.textContent = "—";
+      pListEl.innerHTML = "未選択";
+      return;
+    }
+
+    let q = 0;
+    let y = 0;
+
+    items.forEach(it=>{
+      q += Math.abs(it.qty);
+      y += it.price * it.qty;
+    });
+
+    const sign = y < 0 ? "-" : "";
+    pTotalEl.textContent = `${q}点 合計 ${sign}¥${Math.abs(y).toLocaleString()}`;
+
+    const shown = items.slice(0,3);
+
+    pListEl.innerHTML =
+      shown.map(it=>{
+        const sub = it.price * it.qty;
+        const sgn = sub < 0 ? "-" : "";
+        return `<div class="lineItem"><div>${escapeHtml(it.name)}×${it.qty}</div><div>${sgn}¥${Math.abs(sub).toLocaleString()}</div></div>`;
+      }).join("") +
+      (items.length > 3 ? `<div class="lineItem">…他${items.length-3}件</div>` : "");
+  }
+
+  const adminBtn = document.getElementById("adminBtn");
+  const adminModal = document.getElementById("adminModal");
+  const adminClose = document.getElementById("adminClose");
+  const adminCancel = document.getElementById("adminCancel");
+  const adminSave = document.getElementById("adminSave");
+  const adminAdd = document.getElementById("adminAdd");
+  const adminReset = document.getElementById("adminReset");
+  const adminDevice = document.getElementById("adminDevice");
+  const adminNotifyEmail = document.getElementById("adminNotifyEmail");
+  const adminProducts = document.getElementById("adminProducts");
+
+  let adminDraft = null;
+
+  function openAdmin(){
+    const pw = prompt("管理者パスワード");
+    if(pw !== ADMIN_PASSWORD){
+      alert("パスワードが違います");
+      return;
+    }
+
+    adminDraft = {
+      device: DEVICE_NAME,
+      notifyEmail: getNotifyEmail(),
+      products: PRODUCTS.map(p => ({...p}))
+    };
+
+    adminDevice.value = adminDraft.device;
+    adminNotifyEmail.value = adminDraft.notifyEmail;
+    renderAdminProducts();
+    adminModal.style.display = "block";
+    showToast("管理者メニューを開きました");
+  }
+
+  function closeAdmin(){
+    adminModal.style.display = "none";
+    adminDraft = null;
+  }
+
+  function renderAdminProducts(){
+    adminProducts.innerHTML = "";
+
+    adminDraft.products.forEach((p, idx)=>{
+      const row = document.createElement("div");
+      row.style.cssText = "display:grid; grid-template-columns:1.6fr 1fr .9fr .6fr; gap:8px; align-items:center; margin-top:8px;";
+      row.innerHTML = `
+        <input data-f="name" data-i="${idx}" value="${escapeAttr(p.name)}"
+          style="width:100%; padding:10px; font-size:16px; border-radius:10px; border:1px solid #ccc;" />
+        <input data-f="price" data-i="${idx}" value="${Number(p.price)||0}" inputmode="numeric"
+          style="width:100%; padding:10px; font-size:16px; border-radius:10px; border:1px solid #ccc;" />
+        <label style="display:flex; gap:6px; align-items:center; font-size:13px;">
+          <input type="checkbox" data-f="refundable" data-i="${idx}" ${p.refundable ? "checked" : ""}/>返金
+        </label>
+        <button data-del="${idx}" class="ghost hasFlash" style="padding:10px 8px;">削除<span class="pulseFlash"></span></button>
+      `;
+      adminProducts.appendChild(row);
+    });
+
+    attachButtonPressFeedback(adminProducts);
+  }
+
+  adminProducts.addEventListener("input", (e)=>{
+    const t = e.target;
+    const i = Number(t.dataset.i);
+    if(!adminDraft || !Number.isFinite(i)) return;
+
+    if(t.dataset.f === "name") adminDraft.products[i].name = t.value;
+    if(t.dataset.f === "price") adminDraft.products[i].price = Number(t.value || 0);
+  });
+
+  adminProducts.addEventListener("change", (e)=>{
+    const t = e.target;
+    const i = Number(t.dataset.i);
+    if(!adminDraft || !Number.isFinite(i)) return;
+
+    if(t.dataset.f === "refundable"){
+      adminDraft.products[i].refundable = !!t.checked;
+    }
+  });
+
+  adminProducts.addEventListener("pointerdown", (e)=>{
+    const b = e.target.closest("button");
+    if(!b) return;
+    pressFx(b);
+  });
+
+  adminProducts.addEventListener("click", (e)=>{
+    const btn = e.target.closest("button");
+    if(!btn) return;
+
+    const di = btn.dataset.del;
+    if(di == null) return;
+
+    adminDraft.products.splice(Number(di), 1);
+    renderAdminProducts();
+  });
+
+  adminAdd.onclick = ()=>{
+    pressFx(adminAdd);
+    adminDraft.products.push({
+      key:`p${Date.now()}`,
+      name:"新商品",
+      price:0,
+      refundable:true
+    });
+    renderAdminProducts();
+    showToast("商品を追加しました");
+  };
+
+  adminReset.onclick = ()=>{
+    pressFx(adminReset);
+    if(!confirm("恐竜レジを初期設定に戻しますか？")) return;
+
+    adminDraft.products = deepClone(DEFAULT_PRODUCTS);
+    renderAdminProducts();
+    showToast("初期設定に戻しました");
+  };
+
+  adminSave.onclick = ()=>{
+    pressFx(adminSave);
+
+    const newDevice = adminDevice.value.trim() || "未設定";
+    const newNotifyEmail = adminNotifyEmail.value.trim();
+
+    localStorage.setItem(DEVICE_KEY, newDevice);
+    localStorage.setItem(NOTIFY_EMAIL_KEY, newNotifyEmail);
+
+    DEVICE_NAME = newDevice;
+
+    PRODUCTS = adminDraft.products.map((p,i)=>({
+      key: (p.key && String(p.key)) || `p${i+1}`,
+      name: (p.name && String(p.name).trim()) || "商品",
+      price: Number(p.price) || 0,
+      refundable: p.refundable !== false
+    }));
+
+    saveProducts(PRODUCTS);
+    if(businessStatus) businessStatus.textContent="設定を変更しました。営業開始ボタンで確認してください。";
+
+    pending = {};
+    ensureBusinessDay();
+    renderProducts();
+    render();
+    renderPending();
+
+    closeAdmin();
+    alert("保存しました（恐竜レジ）");
+  };
+
+  adminBtn.onclick = (e)=>{
+    pressFx(e.currentTarget);
+    openAdmin();
+  };
+
+  adminClose.onclick = (e)=>{
+    pressFx(e.currentTarget);
+    closeAdmin();
+  };
+
+  adminCancel.onclick = (e)=>{
+    pressFx(e.currentTarget);
+    closeAdmin();
+  };
+
+  function escapeHtml(s){
+    return String(s)
+      .replaceAll("&","&amp;")
+      .replaceAll("<","&lt;")
+      .replaceAll(">","&gt;")
+      .replaceAll('"',"&quot;")
+      .replaceAll("'","&#039;");
+  }
+
+  function escapeAttr(s){
+    return escapeHtml(s);
+  }
+
+  yenFilterBtn.addEventListener("click", (e)=>{
+    pressFx(e.currentTarget);
+    updateYenRangeResult();
+  });
+
+  initYenDateFilter();
+
+  attachButtonPressFeedback(document);
+  renderProducts();
+  render();
+  renderPending();
+})();
+</script>
 </body>
 </html>
 
