@@ -44,11 +44,6 @@
     .small{ font-size:13px; opacity:.9; margin-top:6px; }
     .row{ display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; }
     .ghost{ background:#f2f2f2; color:#111; padding:12px 10px; border-radius:12px; font-size:14px; font-weight:900; min-height:48px; }
-    .yen10000{
-      background:#ff9800; color:#111; font-size:22px; font-weight:900;
-      padding:26px 10px; border-radius:16px; min-height:96px;
-      border:3px solid #fff3cd; box-shadow:0 2px 6px rgba(0,0,0,.08);
-    }
     .ownerCall{
       background:#673ab7; color:#fff; font-size:22px; font-weight:900;
       padding:26px 10px; border-radius:16px; min-height:96px;
@@ -134,7 +129,6 @@
     .refund{background:#fff0ef;color:#a33132;border:1px solid #f0c5c3;font-size:15px;min-height:40px;padding:8px;margin-top:7px;border-radius:10px}
     .specialCard{gap:7px}
     .specialCard button{flex:1;min-height:42px;font-size:clamp(13px,3.9vw,17px);padding:8px 3px;border-width:1px;white-space:normal;overflow-wrap:anywhere}
-    .yen10000{background:#ffebbb;border-color:#e6c166;color:#71500f}
     .changeCall{background:#e0f4f2;border-color:#aadad5;color:#17645f}
     .ownerCall{background:#eee9fb;border-color:#d5c8f2;color:#513792}
     .businessButtons{gap:8px;margin:12px 0 6px}
@@ -236,13 +230,13 @@
       <div id="networkStatus" role="status" aria-live="polite">確認中</div>
     </div>
   </header>
-  <small id="appVersion">アプリ版：2027-01-01（お釣り・一万円札連携）</small>
+  <small id="appVersion">アプリ版：2027-01-01（お釣り・一万円札連携改）</small>
 
   <div class="scroll">
     <div class="staffNotice">
       <strong>⚠️ スタッフの皆さんへ</strong>
       営業開始前に「営業開始」ボタンを押し、釣銭の登録をお願いいたします。<br>
-      一万円札でのお会計は、画面下の「1万円札」を選んで確定してください。枚数の記録と通知が自動で行われます。単独記録と重複しないようお願いいたします。<br>
+      一万円札でのお会計は、画面下の「1万円札」を選んで確定してください。枚数の記録と通知が自動で行われます。<br>
       両替が必要な際は「両替」、お困りの際は「責任者呼び出し」ボタンをご利用ください。<br>
       ご協力をよろしくお願いいたします。
     </div>
@@ -539,7 +533,6 @@
   let counts = {};
   let toastTimer = null;
   let confirmBusy = false;
-  let yen10000Busy = false;
   let ownerCallBusy = false;
   let changeCallBusy = false;
 
@@ -884,15 +877,6 @@ async function notifyOpeningReport(day,device,record,products){
     localStorage.setItem(YEN10000_LOG_KEY, JSON.stringify(arr));
   }
 
-  function recordYen10000Press(ts){
-    const arr = loadYen10000Log();
-    arr.push({
-      ts: Number(ts || Date.now()),
-      device: DEVICE_NAME
-    });
-    saveYen10000Log(arr);
-  }
-
   function startOfTodayTs(){
     const d = new Date();
     d.setHours(0,0,0,0);
@@ -942,64 +926,6 @@ async function notifyOpeningReport(day,device,record,products){
 
     const c = countYen10000Between(fromTs, toTs);
     yenRangeResultEl.textContent = `期間内：${c}回`;
-  }
-
-  function handleYen10000Click(){
-    if(yen10000Busy || !confirm("一万円札を会計とは別に1枚記録しますか？\n同じ紙幣を会計時に再度記録しないでください。")) return;
-
-    yen10000Busy = true;
-
-    const pressedTs = Date.now();
-    recordYen10000Press(pressedTs);
-    render();
-    updateYenRangeResult();
-
-    const btn = document.getElementById("yen10000Btn");
-    if(btn){
-      btn.disabled = true;
-      btn.textContent = "送信中…";
-    }
-
-    const data = {
-      type: "yen10000",
-      ts: pressedTs,
-      device: DEVICE_NAME,
-      page: "恐竜レジ",
-      message: "一万円札が使用されました",
-      notifyEmail: getNotifyEmail()
-    };
-
-    function done(text){
-      showToast(text);
-      vibrate(30);
-      yen10000Busy = false;
-      const b = document.getElementById("yen10000Btn");
-      if(b){
-        b.disabled = false;
-        b.textContent = "一万円札";
-      }
-    }
-
-    if(navigator.onLine){
-      fetch(GAS_WEBAPP_URL,{
-        method:"POST",
-        headers:{ "Content-Type":"text/plain;charset=utf-8" },
-        body: JSON.stringify(data)
-      }).then(res=>{
-        if(res.ok){
-          done("一万円札通知を送信しました");
-        }else{
-          enqueueRows([data]);
-          done("送信失敗のため保存しました");
-        }
-      }).catch(()=>{
-        enqueueRows([data]);
-        done("オフライン保存しました");
-      });
-    }else{
-      enqueueRows([data]);
-      done("オフライン保存しました");
-    }
   }
 
   function handleOwnerCallClick(message){
@@ -1199,7 +1125,6 @@ async function notifyOpeningReport(day,device,record,products){
     const special = document.createElement("div");
     special.className = "card specialCard";
     special.innerHTML = `
-      <button class="yen10000" id="yen10000Btn">一万円札</button>
       <button class="changeCall" id="changeCallBtn">両替</button>
       <button class="ownerCall" id="ownerCallBtn">責任者呼び出し</button>
     `;
@@ -1217,16 +1142,6 @@ async function notifyOpeningReport(day,device,record,products){
   itemsEl.addEventListener("click", (e)=>{
     const b = e.target.closest("button");
     if(!b) return;
-
-    if(b.id === "yen10000Btn"){
-      // 会計中は下部の預かり金選択に統一し、二重通知・二重計数を防ぐ。
-      if(calculateChange(Object.values(pending),"").enabled){
-        selectCashMode("10000");
-      }else{
-        handleYen10000Click();
-      }
-      return;
-    }
 
     if(b.id === "ownerCallBtn"){
       notifyOwner();
