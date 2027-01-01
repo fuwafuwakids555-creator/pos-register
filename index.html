@@ -184,6 +184,24 @@
     @media(max-width:350px){
       #unlock,#lock,#adminBtn{font-size:13px}
     }
+  
+    /* タイマー（2027-01-01）と共通の丸ゴシック・通信表示 */
+    :root{--app-font:"Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Hiragino Sans","Yu Gothic",Meiryo,sans-serif}
+    body,button,input,select,textarea,dialog{font-family:var(--app-font)}
+    .appHeader{display:block;background:var(--brand);color:#225955;padding:13px 14px 10px;
+      border-radius:12px;margin:calc(8px + env(safe-area-inset-top)) 10px 3px;box-shadow:none}
+    .appHeader h1{font-size:clamp(19px,4.5vw,25px);margin:0 0 9px;line-height:1.35;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+    .appHeaderInfo{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;
+      flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.85);padding-top:8px}
+    #deviceLabel{font-size:clamp(17px,4.5vw,22px);font-weight:600;margin:0;min-width:0;max-width:100%;
+      text-align:left;overflow-wrap:anywhere;color:#225955}
+    #networkStatus{margin:0 0 0 auto;font-size:13px;font-weight:700;padding:5px 9px;border-radius:20px;
+      max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+    #networkStatus.online{background:#fff;color:#246b50}
+    #networkStatus.offline{background:#ffdedb;color:#8a1717}
+    #appVersion{display:block;color:#647674;font-size:10px;margin:0 12px 3px;text-align:right}
+    .name,.sale,.refund,.specialCard button,.confirm,.clear,.businessButtons button{font-weight:700}
+    @media(max-width:350px){#networkStatus{font-size:12px}}
   </style>
 </head>
 
@@ -193,8 +211,12 @@
 <div class="app">
   <header class="appHeader">
     <h1>恐竜レジ</h1>
-    <div id="deviceLabel">端末：—</div>
+    <div class="appHeaderInfo">
+      <div id="deviceLabel">端末名：—</div>
+      <div id="networkStatus" role="status" aria-live="polite">確認中</div>
+    </div>
   </header>
+  <small id="appVersion">アプリ版：2027-01-01（ティファニーブルー）</small>
 
   <div class="scroll">
     <div class="staffNotice">
@@ -238,7 +260,6 @@
       </div>
 
       <div class="small" id="dayInfo"></div>
-      <div class="small">アプリ版：2027-01-01</div>
     </div>
   </div>
 
@@ -378,8 +399,28 @@
     catch(e){ return []; }
   }
 
+  function updateNetworkStatus(){
+    const node = document.getElementById("networkStatus");
+    if(!node) return;
+    let count;
+    try{
+      const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+      if(!Array.isArray(queue)) throw new Error("invalid queue");
+      count = queue.length;
+    }catch(e){
+      node.className = navigator.onLine ? "online" : "offline";
+      node.textContent = (navigator.onLine ? "オンライン" : "オフライン") + "・未送信数未確認";
+      return;
+    }
+    node.className = navigator.onLine ? "online" : "offline";
+    node.textContent = navigator.onLine
+      ? (count ? `オンライン・未送信 ${count}件` : "オンライン・未送信なし")
+      : `オフライン・未送信 ${count}件`;
+  }
+
   function saveQueue(q){
     localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+    updateNetworkStatus();
   }
 
   function enqueueRows(rows){
@@ -422,8 +463,11 @@
     return queueFlushPromise;
   }
 
-  window.addEventListener("online", flushQueue);
-  window.addEventListener("load", flushQueue);
+  window.addEventListener("online", ()=>{updateNetworkStatus(); flushQueue();});
+  window.addEventListener("offline", updateNetworkStatus);
+  window.addEventListener("load", ()=>{updateNetworkStatus(); flushQueue();});
+  window.addEventListener("storage", e=>{if(e.key===QUEUE_KEY || e.key===null) updateNetworkStatus();});
+  document.addEventListener("visibilitychange", ()=>{if(!document.hidden) updateNetworkStatus();});
 
   const itemsEl = document.getElementById("items");
   const pTotalEl = document.getElementById("pTotal");
@@ -1256,7 +1300,8 @@ async function notifyOpeningReport(day,device,record,products){
 
   function render(){
     ensureBusinessDay();
-    deviceLbl.textContent = "端末： " + DEVICE_NAME;
+    deviceLbl.textContent = "端末名： " + DEVICE_NAME;
+    updateNetworkStatus();
 
     if(unlocked){
       totalEl.textContent = `¥${total.toLocaleString()}`;
