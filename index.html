@@ -202,6 +202,26 @@
     #appVersion{display:block;color:#647674;font-size:10px;margin:0 12px 3px;text-align:right}
     .name,.sale,.refund,.specialCard button,.confirm,.clear,.businessButtons button{font-weight:700}
     @media(max-width:350px){#networkStatus{font-size:12px}}
+  
+    /* 預かり金・お釣り計算（売上・一万円札通知とは独立） */
+    .cashCalc{margin-top:6px;padding:7px 8px;border:1px solid #c4e3df;border-radius:12px;background:#f2faf9}
+    .cashCalcLabel{font-size:12px;font-weight:600;color:#225955;margin:0 0 5px}
+    .cashPresets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .cashPreset{background:white;color:#225955;border:1px solid #8ecac3;border-radius:8px;font-size:14px;min-height:38px;padding:7px 2px;font-weight:700}
+    .cashPreset[aria-pressed="true"]{background:#81d8d0;border-color:#287e78}
+    .cashCalcRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;margin-top:6px;align-items:stretch}
+    .cashInputWrap{display:flex;align-items:center;gap:4px;min-width:0;background:white;border:1px solid #aacfc9;border-radius:8px;padding:0 7px;color:#225955;font-size:12px}
+    #cashReceived{width:100%;min-width:0;min-height:41px;border:0;border-radius:8px;background:transparent;color:#173c3a;text-align:right;font-size:16px;font-weight:700;outline:none;appearance:none;-webkit-appearance:none}
+    .cashInputWrap[hidden],.cashGiven[hidden]{display:none!important}
+    .cashGiven{display:flex;align-items:center;justify-content:center;min-width:0;border:1px solid #aacfc9;border-radius:8px;background:#fff;color:#225955;font-size:14px;font-weight:700;padding:5px;text-align:center;overflow-wrap:anywhere}
+    .cashInputWrap:focus-within{outline:2px solid #287e78;outline-offset:1px}
+    .cashResult{display:flex;flex-direction:column;justify-content:center;min-width:0;border-radius:8px;background:#d5f1ed;padding:4px 7px;text-align:right;color:#17645f}
+    #cashResultLabel{font-size:11px;line-height:1.3;font-weight:600}
+    #cashResultAmount{font-size:clamp(19px,5.6vw,25px);line-height:1.15;font-weight:800;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+    .cashResult.shortage,.cashResult.invalid{background:#fff0ef;color:#a33132}
+    .bar{max-height:68dvh;overflow-y:auto;overscroll-behavior:contain}
+    @media(max-height:580px){.cashCalc{padding:5px;margin-top:4px}.cashPreset{min-height:36px}.bar{padding-top:6px}.list{max-height:36px}.barBtns{margin-top:5px}}
+    @media(max-width:350px){.cashPreset{font-size:13px}.cashCalcRow{gap:5px}.cashInputWrap{padding:0 4px}}
   </style>
 </head>
 
@@ -216,19 +236,15 @@
       <div id="networkStatus" role="status" aria-live="polite">確認中</div>
     </div>
   </header>
-  <small id="appVersion">アプリ版：2027-01-01（表示変更）</small>
+  <small id="appVersion">アプリ版：2027-01-01（お釣り・一万円札連携）</small>
 
   <div class="scroll">
     <div class="staffNotice">
-    <strong>⚠️ スタッフの皆さんへ</strong>
-
-営業開始前に「営業開始」ボタンを押し、釣銭の登録をお願いいたします。<br>
-
-一万円札を受け取った際は、必ず「一万円札」ボタンを押してください。営業終了後に枚数を確認いたします。<br>
-
-両替が必要な際は「両替」、お困りの際は「責任者呼び出し」ボタンをご利用ください。<br>
-
-ご協力をよろしくお願いいたします。
+      <strong>⚠️ スタッフの皆さんへ</strong>
+      営業開始前に「営業開始」ボタンを押し、釣銭の登録をお願いいたします。<br>
+      一万円札でのお会計は、画面下の「1万円札」を選んで確定してください。枚数の記録と通知が自動で行われます。単独記録と重複しないようお願いいたします。<br>
+      両替が必要な際は「両替」、お困りの際は「責任者呼び出し」ボタンをご利用ください。<br>
+      ご協力をよろしくお願いいたします。
     </div>
     <div class="grid" id="items"></div>
     <div class="businessButtons">
@@ -276,6 +292,23 @@
     </div>
 
     <div class="list" id="pList">未選択</div>
+
+    <div class="cashCalc" aria-label="お釣り計算">
+      <div class="cashCalcLabel">お預かり（1万円札は確定時に自動記録）</div>
+      <div class="cashPresets" id="cashPresets">
+        <button type="button" class="cashPreset" data-cash="10000" aria-pressed="false">1万円札</button>
+        <button type="button" class="cashPreset" data-cash="5000" aria-pressed="false">5千円札</button>
+        <button type="button" class="cashPreset" data-cash="manual" aria-pressed="false">手動</button>
+      </div>
+      <div class="cashCalcRow">
+        <div class="cashGiven" id="cashGiven">お預かり：—</div>
+        <label class="cashInputWrap" id="cashInputWrap" hidden>¥<input id="cashReceived" type="text" inputmode="numeric" autocomplete="off" placeholder="任意の金額" aria-label="お預かり金額（円）"></label>
+        <div class="cashResult" id="cashResult" aria-live="polite" role="status">
+          <div id="cashResultLabel">お釣り</div>
+          <div id="cashResultAmount">—</div>
+        </div>
+      </div>
+    </div>
 
     <div class="barBtns">
       <button class="confirm" id="confirmBtn">確定</button>
@@ -484,6 +517,14 @@
   const deviceLbl = document.getElementById("deviceLabel");
   const confirmBtn = document.getElementById("confirmBtn");
   const clearBtn = document.getElementById("clearBtn");
+  const cashPresetsEl = document.getElementById("cashPresets");
+  const cashReceivedEl = document.getElementById("cashReceived");
+  const cashInputWrapEl = document.getElementById("cashInputWrap");
+  const cashGivenEl = document.getElementById("cashGiven");
+  let cashMode = "";
+  const cashResultEl = document.getElementById("cashResult");
+  const cashResultLabelEl = document.getElementById("cashResultLabel");
+  const cashResultAmountEl = document.getElementById("cashResultAmount");
   const tapToastEl = document.getElementById("tapToast");
   const yenCountViewEl = document.getElementById("yenCountView");
   const yenDateFilterEl = document.getElementById("yenDateFilter");
@@ -904,7 +945,7 @@ async function notifyOpeningReport(day,device,record,products){
   }
 
   function handleYen10000Click(){
-    if(yen10000Busy || !confirm("一万円札を1枚記録しますか？")) return;
+    if(yen10000Busy || !confirm("一万円札を会計とは別に1枚記録しますか？\n同じ紙幣を会計時に再度記録しないでください。")) return;
 
     yen10000Busy = true;
 
@@ -1178,7 +1219,12 @@ async function notifyOpeningReport(day,device,record,products){
     if(!b) return;
 
     if(b.id === "yen10000Btn"){
-      handleYen10000Click();
+      // 会計中は下部の預かり金選択に統一し、二重通知・二重計数を防ぐ。
+      if(calculateChange(Object.values(pending),"").enabled){
+        selectCashMode("10000");
+      }else{
+        handleYen10000Click();
+      }
       return;
     }
 
@@ -1226,6 +1272,13 @@ async function notifyOpeningReport(day,device,record,products){
       return;
     }
 
+    const cashCheck = calculateChange(Object.values(pending),cashReceivedEl.value);
+    if(cashCheck.enabled && (cashCheck.state==="shortage" || cashCheck.state==="invalid")){
+      showToast(cashCheck.state==="shortage" ? "お預かり金が不足しています" : "お預かり金を確認してください");
+      vibrate(20);
+      return;
+    }
+    const countBill = cashCheck.enabled && cashMode==="10000" && parseReceivedCash(cashReceivedEl.value)===10000;
     confirmBusy = true;
     confirmBtn.disabled = true;
     confirmBtn.textContent = "送信中…";
@@ -1251,12 +1304,31 @@ async function notifyOpeningReport(day,device,record,products){
       });
     });
 
-    // 確定時点で保存し、ネットに接続している場合はキューを送信。
+    // 売上と一万円札通知を同一の未送信キューへ保存。
+    // 一万円札は確定時のみ1枚記録し、売上には加算しない。
     const previous=deepClone(daily);
+    const previousBills=countBill ? loadYen10000Log() : null;
+    const billEvent=countBill ? {
+      type:"yen10000",ts:nowTs,device:DEVICE_NAME,page:"恐竜レジ",
+      message:"一万円札が使用されました",notifyEmail:getNotifyEmail(),eventId:newEventId()
+    } : null;
+    let dailySaved=false, billSaved=false;
     try{
-      persistDaily(applySaleRows(rows));
-      try{enqueueRows(rows);}catch(e){persistDaily(previous);throw e;}
+      persistDaily(applySaleRows(rows));dailySaved=true;
+      if(billEvent){
+        saveYen10000Log([...previousBills,{ts:nowTs,device:DEVICE_NAME,eventId:billEvent.eventId}]);
+        billSaved=true;
+      }
+      enqueueRows(billEvent ? [...rows,billEvent] : rows);
     }catch(e){
+      let restored=true;
+      try{if(billSaved) saveYen10000Log(previousBills);}catch(err){restored=false;}
+      try{if(dailySaved) persistDaily(previous);}catch(err){restored=false;}
+      if(!restored){
+        alert("保存状態を確認できません。二重登録防止のため確定を中止しました。再操作せず責任者に連絡してください。");
+        confirmBtn.textContent="保存状態を確認";
+        return;
+      }
       alert("売上を端末に保存できません。確定前の商品を残しました。責任者に連絡してください。");
       confirmBusy=false;confirmBtn.disabled=false;confirmBtn.textContent="確定";
       return;
@@ -1266,7 +1338,8 @@ async function notifyOpeningReport(day,device,record,products){
     pending = {};
     render();
     renderPending();
-    showToast("確定しました");
+    if(countBill) updateYenRangeResult();
+    showToast(countBill ? "確定しました・一万円札1枚記録" : "確定しました");
     vibrate(25);
 
     confirmBusy = false;
@@ -1325,7 +1398,76 @@ async function notifyOpeningReport(day,device,record,products){
     dayInfoEl.textContent = `日付:${ds} / 端末:${DEVICE_NAME} / ${navigator.onLine ? "オンライン" : "オフライン"}`;
   }
 
+  // 預かり金は計算専用。1万円札を選択した場合だけ確定時に枚数・通知へ反映。
+  function parseReceivedCash(raw){
+    const value = String(raw).trim().replace(/[０-９]/g,c=>String(c.charCodeAt(0)-0xFF10));
+    if(!value) return null;
+    if(!/^(?:[0-9]+|[0-9]{1,3}(?:[,，][0-9]{3})+)$/.test(value)) return NaN;
+    const n = Number(value.replace(/[,，]/g,""));
+    return Number.isSafeInteger(n) && n >= 0 ? n : NaN;
+  }
+
+  function calculateChange(items, raw){
+    if(!items.length) return {label:"お釣り",amount:"—",state:"",enabled:false};
+    const due = items.reduce((sum,it)=>sum+it.price*it.qty,0);
+    if(!Number.isSafeInteger(due)) return {label:"合計金額を確認",amount:"—",state:"invalid",enabled:false};
+    if(due < 0) return {label:"返金額",amount:"¥"+Math.abs(due).toLocaleString("ja-JP"),state:"",enabled:false};
+    if(due === 0) return {label:"お会計",amount:"¥0",state:"",enabled:false};
+    const received = parseReceivedCash(raw);
+    if(received === null) return {label:"お釣り",amount:"—",state:"",enabled:true};
+    if(!Number.isSafeInteger(received)) return {label:"整数で入力",amount:"—",state:"invalid",enabled:true};
+    const diff = received-due;
+    return {label:diff<0?"不足額":"お釣り",amount:"¥"+Math.abs(diff).toLocaleString("ja-JP"),state:diff<0?"shortage":"",enabled:true};
+  }
+
+  function renderCashChange(){
+    let result = calculateChange(Object.values(pending),cashReceivedEl.value);
+    if(!result.enabled){
+      cashReceivedEl.value = "";
+      cashMode = "";
+    }
+    cashReceivedEl.disabled = !result.enabled;
+    cashInputWrapEl.hidden = cashMode!=="manual";
+    cashGivenEl.hidden = cashMode==="manual";
+    const received = parseReceivedCash(cashReceivedEl.value);
+    cashGivenEl.textContent = received===null || !Number.isSafeInteger(received) ? "お預かり：—" : "お預かり ¥"+received.toLocaleString("ja-JP");
+    for(const button of cashPresetsEl.querySelectorAll("button[data-cash]")){
+      button.disabled = !result.enabled;
+      button.setAttribute("aria-pressed",String(result.enabled && cashMode===button.dataset.cash));
+    }
+    cashResultEl.className = "cashResult"+(result.state?" "+result.state:"");
+    cashResultLabelEl.textContent = result.label;
+    cashResultAmountEl.textContent = result.amount;
+  }
+
+  function selectCashMode(mode){
+    if(!["10000","5000","manual"].includes(mode) || !calculateChange(Object.values(pending),"").enabled) return;
+    if(mode==="manual"){
+      if(cashMode!=="manual") cashReceivedEl.value="";
+      cashMode="manual";
+      renderCashChange();
+      cashReceivedEl.focus();
+    }else{
+      cashMode=mode;
+      cashReceivedEl.value=mode;
+      cashReceivedEl.blur();
+      renderCashChange();
+    }
+  }
+  cashPresetsEl.addEventListener("click",event=>{
+    const button = event.target.closest("button[data-cash]");
+    if(!button || button.disabled) return;
+    selectCashMode(button.dataset.cash);
+    pressFx(button);
+    vibrate(12);
+  });
+  cashReceivedEl.addEventListener("input",()=>{cashMode="manual";renderCashChange();});
+  cashReceivedEl.addEventListener("keydown",event=>{
+    if(event.key==="Enter"){event.preventDefault();cashReceivedEl.blur();}
+  });
+
   function renderPending(){
+    renderCashChange();
     const items = Object.values(pending);
 
     if(!items.length){
@@ -1547,6 +1689,3 @@ async function notifyOpeningReport(day,device,record,products){
 </script>
 </body>
 </html>
-
-
-
