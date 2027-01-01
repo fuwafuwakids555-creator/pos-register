@@ -1,10 +1,11 @@
 {
-  "name": "ふわふわレジ",
-  "short_name": "ふわふわレジ",
+  "name": "恐竜レジ",
+  "short_name": "恐竜レジ",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#111111",
-  "theme_color": "#111111",
+  "background_color": "#f1faf8",
+  "theme_color": "#81d8d0",
   "icons": [
     {
       "src": "icon-192.png",
