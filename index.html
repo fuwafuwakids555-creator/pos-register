@@ -222,7 +222,6 @@
       margin:0 0 10px;padding:7px 10px;background:#fff;border:1px solid #d9eae7;border-radius:10px;color:#225955}
     .departmentBox label{display:flex;align-items:center;gap:7px;min-height:32px;font-size:15px;font-weight:600;cursor:pointer}
     .departmentBox input{width:20px;height:20px;margin:0;accent-color:#287e78}
-    #departmentStatus{font-size:11px;color:#53706d}
   </style>
 </head>
 
@@ -237,7 +236,7 @@
       <div id="networkStatus" role="status" aria-live="polite">確認中</div>
     </div>
   </header>
-  <small id="appVersion">アプリ版：2027-01-02（営業報告書式対応）</small>
+  <small id="appVersion">アプリ版：2027-01-02（終了時自動更新）</small>
 
   <div class="scroll">
     <div class="staffNotice">
@@ -249,8 +248,7 @@
     </div>
     <div class="departmentBox" role="group" aria-label="通知先の事業部設定">
       <label><input type="checkbox" id="deptFujitani">藤谷事業部</label>
-      <span id="departmentStatus" role="status">通知先：従来の通知先</span>
-    </div>
+      </div>
     <div class="grid" id="items"></div>
     <div class="businessButtons">
       <button id="openingCheckBtn" type="button">営業開始</button>
@@ -369,7 +367,7 @@
 <script>
 (() => {
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(console.log);
+    navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(console.log);
   }
 
   const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbyT3SeO06Z5fpoZWbBZPmLrbEO88n7Dlx6vDhwwqJ5ZBIO-x7xSFAWKVXp88y6e_8d_aA/exec";
@@ -417,10 +415,8 @@
   }
   function refreshCallDepartment(){
     const box=document.getElementById("deptFujitani");
-    const status=document.getElementById("departmentStatus");
     const value=getCallDepartment();
     if(box) box.checked=value==="fujitani";
-    if(status) status.textContent="通知先："+callDepartmentLabel(value);
   }
   document.getElementById("deptFujitani").addEventListener("change",e=>{
     try{localStorage.setItem(callDepartmentKey(),e.target.checked?"fujitani":"");}
@@ -785,7 +781,7 @@ async function notifyOpeningReport(day,device,record,products,department){
     dialog.appendChild(heading);
     const rows=document.createElement("div");
     rows.className="posOpeningRows";
-    ["営業日："+openingDay,"端末："+openingDevice,"営業開始通知先："+(openingDepartment?"従来の通知先＋藤谷事業部":"従来の通知先"),"登録商品："+PRODUCTS.length+"種類",
+    ["営業日："+openingDay,"端末："+openingDevice,...(openingDepartment?["営業開始通知先：通常＋藤谷事業部"]:[]),"登録商品："+PRODUCTS.length+"種類",
       ...PRODUCTS.map(p=>p.name+"："+yen(p.price))].forEach(text=>{
         const row=document.createElement("div");row.textContent=text;rows.appendChild(row);
       });
@@ -852,34 +848,109 @@ async function notifyOpeningReport(day,device,record,products,department){
     return {day,message,department,signature:JSON.stringify(department?[day,DEVICE_NAME,daily.total,items,bills,openingFloat,department]:[day,DEVICE_NAME,daily.total,items,bills,openingFloat])};
   }
 
+  // 営業終了後だけ最新版を確認する。端末内の売上・設定・未送信データは削除しない。
+  let closingUpdateActivity=0, closingUpdateAttempt=0;
+  for(const eventName of ["pointerdown","click","keydown","input","change"]){
+    document.addEventListener(eventName,()=>{closingUpdateActivity++;},true);
+  }
+  window.addEventListener("storage",()=>{closingUpdateActivity++;});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden) closingUpdateActivity++;});
+
+  function closingUpdateHoldReason(activity){
+    if(activity!==closingUpdateActivity) return "終了報告後に操作がありました";
+    if(!navigator.onLine) return "オフライン中です";
+    if(document.hidden) return "画面が表示されていません";
+    if(closingBusy || openingReportBusy || confirmBusy || ownerCallBusy || changeCallBusy || queueFlushPromise)
+      return "送信・保存処理中です";
+    if(Object.keys(pending).length) return "確定前の商品があります";
+    if(document.querySelector("dialog[open]") || document.getElementById("adminModal")?.style.display==="block")
+      return "操作画面が開いています";
+    try{
+      const queue=JSON.parse(localStorage.getItem(QUEUE_KEY)||"[]");
+      if(!Array.isArray(queue)) return "端末の保存データを確認できません";
+      if(queue.length) return "未送信データがあります";
+    }catch(e){return "端末の保存データを確認できません";}
+    return "";
+  }
+
+  async function checkUpdateAfterClosing(activity,base="終了報告の送信処理が完了しました。"){
+    const attempt=++closingUpdateAttempt;
+    const show=message=>{if(attempt===closingUpdateAttempt) businessStatus.textContent=base+message;};
+    const held=()=>attempt!==closingUpdateAttempt?"別の更新確認中です":closingUpdateHoldReason(activity);
+    let reason=held();
+    if(reason){show(" 自動更新保留："+reason);return;}
+    show(" 最新版を確認中…");
+    if("serviceWorker" in navigator){
+      navigator.serviceWorker.getRegistration().then(reg=>reg?.update()).catch(()=>{});
+    }
+    const aborter=new AbortController();
+    const timeout=setTimeout(()=>aborter.abort(),10000);
+    try{
+      const url=new URL("index.html",document.baseURI);
+      url.searchParams.set("__dino_pos_update_check",String(Date.now()));
+      const response=await fetch(url.href,{cache:"no-store",signal:aborter.signal});
+      if(!response.ok || !/text\/html/i.test(response.headers.get("content-type")||""))
+        throw new Error("最新HTMLを取得できません");
+      const bytes=await response.arrayBuffer();
+      const html=new TextDecoder().decode(bytes);
+      if(!/id\s*=\s*["']items["']/i.test(html) || !/id\s*=\s*["']closingReportBtn["']/i.test(html) ||
+         !/id\s*=\s*["']confirmBtn["']/i.test(html) || !/<title>恐竜レジ<\/title>/i.test(html))
+        throw new Error("恐竜レジのHTMLではありません");
+      const digest=await crypto.subtle.digest("SHA-256",bytes);
+      const latest=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+      const current=document.querySelector('meta[name="dinosaur-pos-source-hash"]')?.content||"";
+      reason=held();
+      if(reason){show(" 自動更新保留："+reason);return;}
+      if(current===latest){show(" 最新版です（更新不要）。");return;}
+      show(" 最新版を取得しました。再読み込みします。");
+      await new Promise(resolve=>setTimeout(resolve,1200));
+      reason=held();
+      if(reason){show(" 自動更新保留："+reason);return;}
+      location.reload();
+    }catch(e){show(" 最新版を確認できませんでした。現在の画面を維持します。");}
+    finally{clearTimeout(timeout);}
+  }
+
   if(closingBtn && businessStatus) closingBtn.addEventListener("click",async ()=>{
     if(closingBusy) return;
     if(Object.keys(pending).length){alert("確定前の商品があります。確定またはクリアしてから営業終了してください。");return;}
     const report=closingData();
     if(!confirm("本日の営業終了報告を責任者へ送信しますか？\n売上はリセットされません。"))return;
+    const updateActivity=closingUpdateActivity;
     if(loadQueue().some(r=>r.reportKind==="closing_sales" && r.reportSignature===report.signature)){
       businessStatus.textContent="同じ終了報告が未送信に保存されています。";
-      if(navigator.onLine) flushQueue();
+      if(navigator.onLine){
+        await flushQueue();
+        if(!loadQueue().some(r=>r.reportKind==="closing_sales" && r.reportSignature===report.signature)){
+          await checkUpdateAfterClosing(updateActivity);
+        }else{businessStatus.textContent+=" 自動更新保留：未送信データがあります";}
+      }
       return;
     }
-    if(daily.lastReport===report.signature && !confirm("同じ内容の終了報告を送信処理済みです。再送しますか？"))return;
+    if(daily.lastReport===report.signature && !confirm("同じ内容の終了報告を送信処理済みです。再送しますか？")){
+      await checkUpdateAfterClosing(updateActivity,"終了報告は送信処理済みです。");
+      return;
+    }
     closingBusy=true;closingBtn.disabled=true;closingBtn.textContent="報告中…";
     businessStatus.textContent="終了報告の送信処理中です。";
     const data={type:"owner_call",ts:Date.now(),device:DEVICE_NAME,page:"恐竜レジ（運営終了）",
       message:report.message,notifyEmail:getNotifyEmail(),reportKind:"closing_sales",
       reportDate:report.day,reportSignature:report.signature,eventId:newEventId(),callDepartment:report.department};
+    let closingSent=false;
     try{
       enqueueRows([data]);
       persistDaily({...daily,lastReport:report.signature});
       await flushQueue();
-      businessStatus.textContent=loadQueue().some(r=>r.eventId===data.eventId)
-        ?"終了報告を未送信に保存しました。オンライン時に再送します。"
-        :"終了報告の送信処理が完了しました。";
+      closingSent=!loadQueue().some(r=>r.eventId===data.eventId);
+      businessStatus.textContent=closingSent
+        ?"終了報告の送信処理が完了しました。"
+        :"終了報告を未送信に保存しました。オンライン時に再送します。自動更新は保留します。";
     }catch(e){
       businessStatus.textContent="終了報告の保存または送信を確認できません。責任者に連絡してください。";
     }finally{
       closingBusy=false;closingBtn.disabled=false;closingBtn.textContent="営業終了";
     }
+    if(closingSent) await checkUpdateAfterClosing(updateActivity);
   });
 
   function vibrate(ms=18){
@@ -1095,7 +1166,7 @@ async function notifyOpeningReport(day,device,record,products,department){
     dialog.style.cssText = 'width:min(90vw,440px);max-height:85vh;overflow:auto;box-sizing:border-box;border:2px solid #673ab7;border-radius:16px;padding:16px;color:#111;background:white';
     dialog.innerHTML = `<form method="dialog">
       <h2 style="margin-top:0">責任者呼び出し</h2>
-      <p>通知先：<strong>${callDepartmentLabel(department)}</strong></p>
+      ${department?'<p>通知先：<strong>藤谷事業部</strong></p>':''}
       <p>呼び出し理由を選択してください（複数可）</p>
       ${['クレーム対応','機材トラブル(音楽が止まったなど)','スタッフ交代・休憩','緊急対応(強風など)','問合せが来た','その他','美女がいる(橋本専用)'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:10px;margin:6px 0;border:1px solid #aaa;border-radius:10px;font-size:20px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
       <textarea id="ownerOther" hidden maxlength="200" placeholder="その他の理由を入力" style="box-sizing:border-box;width:100%;font-size:18px" rows="2"></textarea>
@@ -1137,7 +1208,7 @@ async function notifyOpeningReport(day,device,record,products,department){
     dialog.style.cssText = 'width:min(88vw,420px);box-sizing:border-box;border:2px solid #00897b;border-radius:16px;padding:20px;color:#111;background:white';
     dialog.innerHTML = `<form method="dialog">
       <h2 style="margin-top:0">両替依頼</h2>
-      <p>通知先：<strong>${callDepartmentLabel(department)}</strong></p>
+      ${department?'<p>通知先：<strong>藤谷事業部</strong></p>':''}
       <p>必要な硬貨・紙幣を選択してください（複数可）</p>
       ${['100円玉','500円玉','1,000円札'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:15px;margin:8px 0;border:1px solid #aaa;border-radius:10px;font-size:24px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
       <div style="display:flex;gap:10px;margin-top:18px">
