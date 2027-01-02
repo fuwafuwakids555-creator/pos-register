@@ -216,6 +216,13 @@
     .bar{max-height:68dvh;overflow-y:auto;overscroll-behavior:contain}
     @media(max-height:580px){.cashCalc{padding:5px;margin-top:4px}.cashPreset{min-height:36px}.bar{padding-top:6px}.list{max-height:36px}.barBtns{margin-top:5px}}
     @media(max-width:350px){.cashPreset{font-size:13px}.cashCalcRow{gap:5px}.cashInputWrap{padding:0 4px}}
+  
+    /* 藤谷事業部：タイマーと同じチェック式・端末名別保存 */
+    .departmentBox{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;
+      margin:0 0 10px;padding:7px 10px;background:#fff;border:1px solid #d9eae7;border-radius:10px;color:#225955}
+    .departmentBox label{display:flex;align-items:center;gap:7px;min-height:32px;font-size:15px;font-weight:600;cursor:pointer}
+    .departmentBox input{width:20px;height:20px;margin:0;accent-color:#287e78}
+    #departmentStatus{font-size:11px;color:#53706d}
   </style>
 </head>
 
@@ -230,15 +237,19 @@
       <div id="networkStatus" role="status" aria-live="polite">確認中</div>
     </div>
   </header>
-  <small id="appVersion">アプリ版：2027-01-01（お釣り・一万円札連携改）</small>
+  <small id="appVersion">アプリ版：2027-01-02（営業報告書式対応）</small>
 
   <div class="scroll">
     <div class="staffNotice">
       <strong>⚠️ スタッフの皆さんへ</strong>
       営業開始前に「営業開始」ボタンを押し、釣銭の登録をお願いいたします。<br>
-      一万円札でのお会計は、画面下の「1万円札」を選んで確定してください。枚数の記録と通知が自動で行われます。<br>
+      一万円札でのお会計は、画面下の「1万円札」を選んで確定してください。枚数が自動で記録されます（藤谷事業部選択時は一万円札通知なし）。<br>
       両替が必要な際は「両替」、お困りの際は「責任者呼び出し」ボタンをご利用ください。<br>
       ご協力をよろしくお願いいたします。
+    </div>
+    <div class="departmentBox" role="group" aria-label="通知先の事業部設定">
+      <label><input type="checkbox" id="deptFujitani">藤谷事業部</label>
+      <span id="departmentStatus" role="status">通知先：従来の通知先</span>
     </div>
     <div class="grid" id="items"></div>
     <div class="businessButtons">
@@ -391,6 +402,34 @@
   }
 
   let DEVICE_NAME = getDeviceName();
+
+  // 恐竜レジの事業部設定はタイマーとは別に、端末名ごとに保存する。
+  const CALL_DEPARTMENT_KEY = "posCallDepartmentDinosaurV1";
+  function callDepartmentKey(device=DEVICE_NAME){
+    return CALL_DEPARTMENT_KEY+":"+JSON.stringify(device);
+  }
+  function getCallDepartment(){
+    try{return localStorage.getItem(callDepartmentKey())==="fujitani"?"fujitani":"";}
+    catch(e){return "";}
+  }
+  function callDepartmentLabel(value=getCallDepartment()){
+    return value==="fujitani"?"藤谷事業部":"従来の通知先";
+  }
+  function refreshCallDepartment(){
+    const box=document.getElementById("deptFujitani");
+    const status=document.getElementById("departmentStatus");
+    const value=getCallDepartment();
+    if(box) box.checked=value==="fujitani";
+    if(status) status.textContent="通知先："+callDepartmentLabel(value);
+  }
+  document.getElementById("deptFujitani").addEventListener("change",e=>{
+    try{localStorage.setItem(callDepartmentKey(),e.target.checked?"fujitani":"");}
+    catch(err){alert("事業部設定を保存できません。責任者に連絡してください。");}
+    refreshCallDepartment();
+  });
+  window.addEventListener("storage",e=>{
+    if(e.key===callDepartmentKey() || e.key===null) refreshCallDepartment();
+  });
 
 　function getNotifyEmail(){
   return localStorage.getItem(NOTIFY_EMAIL_KEY)
@@ -684,10 +723,18 @@ function confirmOpeningFloat(fields,previous){
 
 // 営業開始通知は売上の登録ではなく、既存の責任者呼び出し通知経路を使う。
 let openingReportBusy=false;
+// 営業開始のDiscord報告はタイマーと同じ紙幣・硬貨別の改行形式。
+function openingFloatNoticeLines(record){
+  if(!record) return ["釣銭：未登録"];
+  return [
+    "釣銭合計："+record.total.toLocaleString("ja-JP")+"円",
+    ...[[5000,"5千円札"],[1000,"千円札"],[500,"500円玉"],[100,"100円玉"]].map(([value,label])=>label+"："+record.counts[value]+"枚")
+  ];
+}
 function openingNoticeMessage(day,record,details){
   const lines=["✅【営業開始報告】","営業日："+day,
     "開始時刻："+new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",hour12:false}),
-    openingFloatReportLine(record),"※釣銭は売上に含みません。"];
+    ...openingFloatNoticeLines(record),"※釣銭は売上に含みません。"];
   let message=lines.join("\n");
   for(const detail of details){
     if(message.length+detail.length+1>470){message+="\n（設定明細の一部は省略）";break;}
@@ -699,8 +746,8 @@ function getLastOpeningNotice(key){
   try{return localStorage.getItem(key+":notice")||"";}catch(e){return "";}
 }
 
-async function notifyOpeningReport(day,device,record,products){
-  const signature=JSON.stringify([day,device,record,products]);
+async function notifyOpeningReport(day,device,record,products,department){
+  const signature=JSON.stringify(department?[day,device,record,products,department]:[day,device,record,products]);
   const key=openingFloatKey(day,device);
   const queued=loadQueue().filter(r=>r.reportKind==="opening_float" && r.reportDate===day && r.device===device).pop();
   if(queued && queued.reportSignature===signature){
@@ -714,7 +761,7 @@ async function notifyOpeningReport(day,device,record,products){
   }
   const data={type:"owner_call",ts:Date.now(),device,page:"恐竜レジ（営業開始）",
     message:openingNoticeMessage(day,record,["登録商品："+products.length+"種類",...products.map(p=>p.name+"："+yen(p.price))]),
-    notifyEmail:getNotifyEmail(),reportKind:"opening_float",reportDate:day,reportSignature:signature,eventId:newEventId()};
+    notifyEmail:getNotifyEmail(),reportKind:"opening_float",reportDate:day,reportSignature:signature,eventId:newEventId(),callDepartment:department};
   enqueueRows([data]);
   localStorage.setItem(key+":notice",signature);
   await flushQueue();
@@ -726,7 +773,7 @@ async function notifyOpeningReport(day,device,record,products){
   if(openingBtn && businessStatus) openingBtn.addEventListener("click",()=>{
     if(openingReportBusy || document.getElementById("posOpeningDialog")) return;
     ensureBusinessDay();
-    const openingDay=dateKey(), openingDevice=DEVICE_NAME;
+    const openingDay=dateKey(), openingDevice=DEVICE_NAME, openingDepartment=getCallDepartment();
     const productSignature=JSON.stringify(PRODUCTS);
     const previousFloat=loadOpeningFloat(openingDay,openingDevice);
     const dialog=document.createElement("dialog");
@@ -738,7 +785,7 @@ async function notifyOpeningReport(day,device,record,products){
     dialog.appendChild(heading);
     const rows=document.createElement("div");
     rows.className="posOpeningRows";
-    ["営業日："+openingDay,"端末："+openingDevice,"登録商品："+PRODUCTS.length+"種類",
+    ["営業日："+openingDay,"端末："+openingDevice,"営業開始通知先："+(openingDepartment?"従来の通知先＋藤谷事業部":"従来の通知先"),"登録商品："+PRODUCTS.length+"種類",
       ...PRODUCTS.map(p=>p.name+"："+yen(p.price))].forEach(text=>{
         const row=document.createElement("div");row.textContent=text;rows.appendChild(row);
       });
@@ -751,8 +798,8 @@ async function notifyOpeningReport(day,device,record,products){
     cancel.onclick=()=>dialog.close();
     begin.onclick=async ()=>{
       if(openingReportBusy) return;
-      if(dateKey()!==openingDay || DEVICE_NAME!==openingDevice || JSON.stringify(PRODUCTS)!==productSignature){
-        alert("日付・端末・商品設定が変わりました。営業開始をもう一度押してください。");
+      if(dateKey()!==openingDay || DEVICE_NAME!==openingDevice || getCallDepartment()!==openingDepartment || JSON.stringify(PRODUCTS)!==productSignature){
+        alert("日付・端末・事業部・商品設定が変わりました。営業開始をもう一度押してください。");
         dialog.close();return;
       }
       const openingFloat=confirmOpeningFloat(fields,previousFloat);
@@ -768,7 +815,7 @@ async function notifyOpeningReport(day,device,record,products){
       businessStatus.textContent=statusPrefix+"営業開始報告の送信処理中です。";
       dialog.close();
       try{
-        businessStatus.textContent=statusPrefix+await notifyOpeningReport(openingDay,openingDevice,openingFloat,products);
+        businessStatus.textContent=statusPrefix+await notifyOpeningReport(openingDay,openingDevice,openingFloat,products,openingDepartment);
       }catch(e){
         businessStatus.textContent=statusPrefix+"営業開始通知の保存または送信を確認できません。責任者に連絡してください。";
       }finally{
@@ -801,7 +848,8 @@ async function notifyOpeningReport(day,device,record,products){
       if(message.length+detail.length>470){message+="\n（商品明細の一部は省略）";break;}
       message+=detail;
     }
-    return {day,message,signature:JSON.stringify([day,DEVICE_NAME,daily.total,items,bills,openingFloat])};
+    const department=getCallDepartment();
+    return {day,message,department,signature:JSON.stringify(department?[day,DEVICE_NAME,daily.total,items,bills,openingFloat,department]:[day,DEVICE_NAME,daily.total,items,bills,openingFloat])};
   }
 
   if(closingBtn && businessStatus) closingBtn.addEventListener("click",async ()=>{
@@ -819,7 +867,7 @@ async function notifyOpeningReport(day,device,record,products){
     businessStatus.textContent="終了報告の送信処理中です。";
     const data={type:"owner_call",ts:Date.now(),device:DEVICE_NAME,page:"恐竜レジ（運営終了）",
       message:report.message,notifyEmail:getNotifyEmail(),reportKind:"closing_sales",
-      reportDate:report.day,reportSignature:report.signature,eventId:newEventId()};
+      reportDate:report.day,reportSignature:report.signature,eventId:newEventId(),callDepartment:report.department};
     try{
       enqueueRows([data]);
       persistDaily({...daily,lastReport:report.signature});
@@ -928,7 +976,7 @@ async function notifyOpeningReport(day,device,record,products){
     yenRangeResultEl.textContent = `期間内：${c}回`;
   }
 
-  function handleOwnerCallClick(message){
+  function handleOwnerCallClick(message,department=getCallDepartment()){
     if(ownerCallBusy) return;
 
     ownerCallBusy = true;
@@ -945,7 +993,8 @@ async function notifyOpeningReport(day,device,record,products){
       device: DEVICE_NAME,
       page: "恐竜レジ",
       message:message,
-      notifyEmail: getNotifyEmail()
+      notifyEmail: getNotifyEmail(),
+      callDepartment:department
     };
 
     function done(text){
@@ -983,7 +1032,7 @@ async function notifyOpeningReport(day,device,record,products){
   }
 
 
-  function handleChangeCallClick(message){
+  function handleChangeCallClick(message,department=getCallDepartment()){
     if(changeCallBusy) return;
 
     changeCallBusy = true;
@@ -999,7 +1048,8 @@ async function notifyOpeningReport(day,device,record,products){
       ts: Date.now(),
       device: DEVICE_NAME,
       page: "恐竜レジ",
-      message
+      message,
+      callDepartment:department
     };
 
     function done(text){
@@ -1041,9 +1091,11 @@ async function notifyOpeningReport(day,device,record,products){
     if (!btn || btn.disabled || ownerCallBusy || document.getElementById('ownerDialog')) return;
     const dialog = document.createElement('dialog');
     dialog.id = 'ownerDialog';
+    const department=getCallDepartment();
     dialog.style.cssText = 'width:min(90vw,440px);max-height:85vh;overflow:auto;box-sizing:border-box;border:2px solid #673ab7;border-radius:16px;padding:16px;color:#111;background:white';
     dialog.innerHTML = `<form method="dialog">
       <h2 style="margin-top:0">責任者呼び出し</h2>
+      <p>通知先：<strong>${callDepartmentLabel(department)}</strong></p>
       <p>呼び出し理由を選択してください（複数可）</p>
       ${['クレーム対応','機材トラブル(音楽が止まったなど)','スタッフ交代・休憩','緊急対応(強風など)','問合せが来た','その他','美女がいる(橋本専用)'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:10px;margin:6px 0;border:1px solid #aaa;border-radius:10px;font-size:20px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
       <textarea id="ownerOther" hidden maxlength="200" placeholder="その他の理由を入力" style="box-sizing:border-box;width:100%;font-size:18px" rows="2"></textarea>
@@ -1071,7 +1123,7 @@ async function notifyOpeningReport(day,device,record,products){
       const reasons = selected().map(item => item === 'その他' ? 'その他：'+other.value.trim() : item);
       send.disabled = true;
       dialog.close();
-      handleOwnerCallClick('呼び出し理由：' + reasons.join('、'));
+      handleOwnerCallClick('呼び出し理由：' + reasons.join('、'),department);
     };
     dialog.showModal();
   }
@@ -1081,9 +1133,11 @@ async function notifyOpeningReport(day,device,record,products){
     if (!btn || btn.disabled || changeCallBusy || document.getElementById('changeDialog')) return;
     const dialog = document.createElement('dialog');
     dialog.id = 'changeDialog';
+    const department=getCallDepartment();
     dialog.style.cssText = 'width:min(88vw,420px);box-sizing:border-box;border:2px solid #00897b;border-radius:16px;padding:20px;color:#111;background:white';
     dialog.innerHTML = `<form method="dialog">
       <h2 style="margin-top:0">両替依頼</h2>
+      <p>通知先：<strong>${callDepartmentLabel(department)}</strong></p>
       <p>必要な硬貨・紙幣を選択してください（複数可）</p>
       ${['100円玉','500円玉','1,000円札'].map(item => `<label style="display:flex;align-items:center;gap:12px;padding:15px;margin:8px 0;border:1px solid #aaa;border-radius:10px;font-size:24px;font-weight:bold"><input type="checkbox" value="${item}" style="width:25px;height:25px">${item}</label>`).join('')}
       <div style="display:flex;gap:10px;margin-top:18px">
@@ -1102,7 +1156,7 @@ async function notifyOpeningReport(day,device,record,products){
       if (!items.length || btn.disabled) return;
       send.disabled = true;
       dialog.close();
-      handleChangeCallClick('必要な両替：' + items.join('、'));
+      handleChangeCallClick('必要な両替：' + items.join('、'),department);
     };
     dialog.showModal();
   }
@@ -1225,7 +1279,7 @@ async function notifyOpeningReport(day,device,record,products){
     const previousBills=countBill ? loadYen10000Log() : null;
     const billEvent=countBill ? {
       type:"yen10000",ts:nowTs,device:DEVICE_NAME,page:"恐竜レジ",
-      message:"一万円札が使用されました",notifyEmail:getNotifyEmail(),eventId:newEventId()
+      message:"一万円札が使用されました",notifyEmail:getNotifyEmail(),eventId:newEventId(),callDepartment:getCallDepartment()
     } : null;
     let dailySaved=false, billSaved=false;
     try{
@@ -1295,6 +1349,7 @@ async function notifyOpeningReport(day,device,record,products){
   function render(){
     ensureBusinessDay();
     deviceLbl.textContent = "端末名： " + DEVICE_NAME;
+    refreshCallDepartment();
     updateNetworkStatus();
 
     if(unlocked){
@@ -1604,3 +1659,6 @@ async function notifyOpeningReport(day,device,record,products){
 </script>
 </body>
 </html>
+
+
+
